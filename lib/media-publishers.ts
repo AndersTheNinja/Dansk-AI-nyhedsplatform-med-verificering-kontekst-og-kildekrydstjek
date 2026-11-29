@@ -60,6 +60,24 @@ export function selectAcrossPublishers<T extends Story>(
     reserved.add(story.sources[0]?.url || story.id);
     usedPerMedia.set(media, used + 1);
   }
+  // A publisher may cover several topics. Keep a recent candidate for each
+  // available publisher/topic combination before filling the remaining slots.
+  // This keeps quiet combinations reachable when the overall feed is busy.
+  const coveredPairs = new Set<string>();
+  const pairKey = (story: T) => JSON.stringify([
+    canonicalMediaName(story.sources[0]?.label || story.sourceLabel, story.sources[0]?.url),
+    story.category
+  ]);
+  for (const story of ordered) {
+    if (reserved.has(story.sources[0]?.url || story.id)) coveredPairs.add(pairKey(story));
+  }
+  for (const story of ordered) {
+    if (reserved.size >= limit) break;
+    const pair = pairKey(story);
+    if (coveredPairs.has(pair)) continue;
+    reserved.add(story.sources[0]?.url || story.id);
+    coveredPairs.add(pair);
+  }
   const selected = ordered.filter(story => reserved.has(story.sources[0]?.url || story.id));
   for (const story of ordered) {
     if (selected.length >= limit) break;
