@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – native PostgreSQL-arkivportioner
+- PR #66/24fd847, Railway c6afe3c2: cache live-test Berlingske + AI/Tech, 645 ms MISS → 128 ms HIT og 779 ms MISS → 127 ms HIT. Hele arkivet havde senest verificeret 11.840/18.094 rå fund ved 120,9 sekunder; ingen fuld slutmåling på dette tidspunkt.
+- UI-02/OPS-02/T01/T13: v3 read-only RPC bruger én SQL-forespørgsel for op til 200 fund + lookahead, samme filtre og sortering som v2. Kun ID og dato i den materialiserede filtermængde; de fulde artikeldata hentes først for den aktuelle portion. Intet rådataindhold ændres. v1/v2 fallback og 60 sekunders pause ved manglende v3. API databaseMode viser native/legacy.
+- Normal worker-installationssti registreret, men Railways direkte databaseværktøjer er ikke aktiveret på kontoen. Produktionens v3-installation og indeksstatus er derfor ikke verificeret. Ingen indeksændring foretaget.
+- Ny PostgreSQL 16 CI-test sammenligner eksakt JSONB-resultat mod v1/v2 i isoleret fixture; SQL-regression, build og browser-CI afventes. Live-benchmark på native mode udestår.
+
 ## 2026-11-29 – hurtigere arkivsøgning
 - Tidligere live-test af hele arkivet nåede 15.840 af 18.085 rå fund før testens 240 sekunders timeout; fuld gennemførsel ikke verificeret. Progressversion PR #65/3817783, Railway 52a05f2b: kombineret Berlingske + AI/Tech nåede 137/137 (127 kort) på både mobil og desktop uden JS- eller HTTP-fejl.
 - UI-02/OPS-02/T01/T13: del offentlig arkivrespons i proceslokal LRU-cache (32 MiB responsbytes, 256 entries, 120 s TTL, højst 16 unikke samtidige cachemisses). Normaliserede filtre, snapshot, offset og batch adskiller søgeresultater. Snapshot for nye søgninger afrundes til 15 sekunder; genbrug giver højst 15 sekunders ekstra publikationsdato-lag, cache kan afspejle seneste læsning i op til TTL. Ingen brugerdata. Identiske samtidige opslag deler producer; degraderede resuméer og manglende total caches ikke.
