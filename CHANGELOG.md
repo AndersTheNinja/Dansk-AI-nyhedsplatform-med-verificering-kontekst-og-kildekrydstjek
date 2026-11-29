@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – hurtigere arkivsøgning
+- Tidligere live-test af hele arkivet nåede 15.840 af 18.085 rå fund før testens 240 sekunders timeout; fuld gennemførsel ikke verificeret. Progressversion PR #65/3817783, Railway 52a05f2b: kombineret Berlingske + AI/Tech nåede 137/137 (127 kort) på både mobil og desktop uden JS- eller HTTP-fejl.
+- UI-02/OPS-02/T01/T13: del offentlig arkivrespons i proceslokal LRU-cache (32 MiB responsbytes, 256 entries, 120 s TTL, højst 16 unikke samtidige cachemisses). Normaliserede filtre, snapshot, offset og batch adskiller søgeresultater. Snapshot for nye søgninger afrundes til 15 sekunder; genbrug giver højst 15 sekunders ekstra publikationsdato-lag, cache kan afspejle seneste læsning i op til TTL. Ingen brugerdata. Identiske samtidige opslag deler producer; degraderede resuméer og manglende total caches ikke.
+- Læs efterfølgende eksisterende databaseportioner to ad gangen med globalt maks. to arkiv-RPC'er; bevar rækkefølge og stop ved første terminale portion. Genbrug Intl datoformattere frem for at oprette dem for hver artikel. Ingen schema-/databaseændring. 40 første fund og 200 efterfølgende som hidtil. Behold no-store i browser og mål HIT/MISS i responsheader.
+- Regression: tests/archive-speed.test.mjs. CI, ny live-performance og cache-hit endnu ikke verificeret ved dokumentation. Processcache deles ikke på tværs af instanser og forsvinder ved restart.
+
 ## 2026-11-29 – kompakt fremdrift ved arkivsøgning
 - UI-02/T01: lille statuslinje med procent og gennemgåede fund af den valgte søgnings total; beregnet fra serverens cursor, ikke antallet af deduplikerede kort. Ukendt total vises uden procent, fejl stopper fremdrift, terminal cursor giver 100 %. Ingen ny databaseforespørgsel.
 - Desktop/mobil-regression kontrollerer 40/45 (88 %) og 45/45 (100 %) uden scroll. CI og live endnu ikke verificeret ved dokumentation.
