@@ -19,6 +19,7 @@ language sql stable security definer set search_path = pg_catalog as $archive$
         when 'techsavvy.media' then 'TechSavvy' when 'y.dk' then 'Y.dk'
         when 'jyllands-posten.dk' then 'Jyllands-Posten'
       end as media,
+      (a.category = 'AI/Tech' or concat_ws(' ',a.title,a.teaser) ~* '(^|[^[:alnum:]_])(AI|kunstig intelligens|ChatGPT|OpenAI|generativ AI|sprogmodeller?|machine learning|cybersikkerhed|computerchips?|halvledere|datacentre|kvantecomputer)([^[:alnum:]_]|$)') as tech_match,
       (coalesce(a.raw_metadata->'mentions','[]'::jsonb) ? 'anders-winnerskjold'
         or concat_ws(' ',a.title,a.teaser,a.canonical_url) ~*
         '(winners(kjold|kiold)|aarhus[-_ ]*borgmester|borgmester(en)? (i|for) aarhus|aarhus(s)? borgmester)') as person_match
@@ -30,6 +31,7 @@ language sql stable security definer set search_path = pg_catalog as $archive$
     where c.media is not null
       and (not c.anders_only or (p_categories ? 'ANDERS W.' and c.person_match))
       and (jsonb_array_length(p_categories)=0 or p_categories ? coalesce(c.category,'Danmark')
+        or (p_categories ? 'AI/Tech' and c.tech_match)
         or (p_categories ? 'ANDERS W.' and c.person_match))
       and (jsonb_array_length(p_media)=0 or p_media ? c.media)
       and c.title !~* '^(annonce|advertorial|sponsoreret indhold|annoncørbetalt)([ :–-]|$)'
