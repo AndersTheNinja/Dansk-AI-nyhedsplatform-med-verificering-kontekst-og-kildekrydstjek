@@ -1,0 +1,71 @@
+name: ØL.dk regression
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '15 5 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  code:
+    name: Unit regressions and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+  browser:
+    name: Desktop and mobile interaction regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/oel-browser" --no-package-lock --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/oel-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run browser regressions against local app
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/oel-browser/node_modules/playwright"
+          npm run dev -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/oel-next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..120}; do
+            if curl --max-time 5 -fsS http://127.0.0.1:3100/ > /dev/null; then break; fi
+            if ! kill -0 "$server" 2>/dev/null; then cat "$RUNNER_TEMP/oel-next.log"; exit 1; fi
+            sleep 2
+          done
+          curl --max-time 15 -fsS http://127.0.0.1:3100/ > /dev/null
+          node scripts/browser-regression.cjs
+      - name: Save diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-regression-diagnostics
+          path: |
+            ${{ runner.temp }}/oel-next.log
+            regression-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
