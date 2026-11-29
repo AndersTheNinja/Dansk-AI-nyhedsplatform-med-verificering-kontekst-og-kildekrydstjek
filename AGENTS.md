@@ -17,3 +17,6 @@ Gælder hele repositoryet. Indført 2026-11-29 efter ejerens godkendelse af cent
 
 ## Central hukommelse
 GitHub er projektets primære, versionsstyrede hukommelse; chatbeskeder er ikke en erstatning. De tre dokumenter nedenfor holdes i sync med ændringer. Automatiser regressionstests i CI hvor praktisk; en manuel liste er ikke en automatisk kontrol.
+
+## Automatiske regressionstests
+- Kør `npm test`, `npm run check` og relevante browserregressioner. Se GitHub Actions-jobbene Unit regressions and typecheck og Desktop and mobile interaction regressions før merge; ved rødt eller ukendt resultat skal årsagen dokumenteres, og almindelige kodeændringer må ikke flettes som godkendte. Tilføj testcases til eksisterende tests eller `scripts/browser-regression.cjs` og opdater dækningsoversigten. Den daglige kørsel bruger simulerede data og erstatter ikke live-kontrol. Teknisk branch protection er separat.
