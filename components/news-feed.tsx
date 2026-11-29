@@ -5,7 +5,7 @@ import { isAndersWinnerskjoldStory, type Story } from "@/lib/stories";
 import type { FactResult } from "@/lib/factcheck";
 import { previewWordCount } from "@/lib/article-preview-quality";
 import { isGenericArticleImage } from "@/lib/article-image-quality";
-import { MobileMediaStats } from "@/components/news-stats";
+import { MobileMediaStats, useMediaStats } from "@/components/news-stats";
 import { AiSummaryPreview, SUMMARY_PREVIEW_WORDS } from "@/components/ai-summary-preview";
 import { canonicalMediaName } from "@/lib/media-publishers";
 import { deduplicateNewsStories } from "@/lib/news-quality";
@@ -536,10 +536,69 @@ function StoryCard({ story }: { story: Story }) {
   );
 }
 
+type ArchivePage = { key: string; stories: Story[]; asOf: string; nextOffset: number | null; loading: boolean; error: boolean };
+type ArchiveRequest = { key: string; offset: number; asOf?: string; attempt: number };
+
 export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError = false }: { initialStories: Story[]; fullFeedReady?: boolean; fullFeedError?: boolean }) {
   const [categoriesSelected, setCategoriesSelected] = useState<string[]>([]);
   const [mediaSelected, setMediaSelected] = useState<string[]>([]);
   const [visibleCount, setVisibleCount] = useState(20);
+  const [archiveMode, setArchiveMode] = useState(false);
+  const [archive, setArchive] = useState<ArchivePage | null>(null);
+  const [archiveRequest, setArchiveRequest] = useState<ArchiveRequest | null>(null);
+  const { media: archiveMediaStats } = useMediaStats();
+  const archiveQuery = archiveMode ? new URLSearchParams([
+    ...[...categoriesSelected].sort().map(topic => ["topic", topic]),
+    ...[...mediaSelected].sort().map(media => ["media", media])
+  ]).toString() : null;
+
+  useEffect(() => {
+    if (archiveQuery === null) return;
+    const controller = new AbortController();
+    const request = archiveRequest?.key === archiveQuery ? archiveRequest : { key: archiveQuery, offset: 0, attempt: 0, asOf: undefined };
+    const params = new URLSearchParams(archiveQuery);
+    params.set("offset", String(request.offset));
+    if (request.asOf) params.set("asOf", request.asOf);
+    setArchive(current => request.offset > 0 && current?.key === archiveQuery
+      ? { ...current, loading: true, error: false }
+      : { key: archiveQuery, stories: [], asOf: "", nextOffset: null, loading: true, error: false });
+    async function load() {
+      try {
+        const response = await fetch("/api/news/archive?" + params, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Archive unavailable");
+        const data = await response.json();
+        if (!Array.isArray(data.stories) || typeof data.asOf !== "string" ||
+            !(data.nextOffset === null || (Number.isSafeInteger(data.nextOffset) && data.nextOffset > request.offset))) {
+          throw new Error("Invalid archive page");
+        }
+        if (controller.signal.aborted) return;
+        setArchive(current => {
+          const previous = request.offset > 0 && current?.key === request.key ? current.stories : [];
+          return { key: request.key, stories: [...previous, ...data.stories], asOf: data.asOf,
+            nextOffset: data.nextOffset, loading: false, error: false };
+        });
+      } catch {
+        if (!controller.signal.aborted) setArchive(current => current?.key === request.key
+          ? { ...current, loading: false, error: true } : current);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [archiveQuery, archiveRequest]);
+
+  const archivePage = archive?.key === archiveQuery ? archive : null;
+  function loadNextArchivePage() {
+    if (archiveQuery === null || !archivePage || archivePage.loading) return;
+    if (archivePage.error) {
+      setArchiveRequest(current => ({ key: archiveQuery,
+        offset: current?.key === archiveQuery ? current.offset : 0,
+        asOf: current?.key === archiveQuery ? current.asOf : undefined,
+        attempt: (current?.attempt ?? 0) + 1 }));
+    } else if (archivePage.nextOffset !== null) {
+      setArchiveRequest(current => ({ key: archiveQuery, offset: archivePage.nextOffset!,
+        asOf: archivePage.asOf, attempt: (current?.attempt ?? 0) + 1 }));
+    }
+  }
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const categories = ["AI/Tech", "Erhverv", "Danmark", "Aarhus"];
   const andersTopic = "ANDERS W.";
@@ -584,12 +643,13 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     const hiddenMedia = new Set(["Fredericia Dagblad", "JydskeVestkysten", "Horsens Folkeblad", "Nordjyske", "Fyens.dk"]);
     // Never create media buttons from secondary cross-check sources, or show
     // publishers with zero available news under the chosen 200-story limit.
-    return Array.from(new Set(names))
+    const archiveNames = (archiveMediaStats || []).filter(row => row.total > 0).map(row => mediaName(row.source));
+    return Array.from(new Set([...names, ...archiveNames, ...mediaSelected]))
       .filter(name => name && !hiddenMedia.has(name))
       .sort((a, b) => a.localeCompare(b, "da"));
-  }, [initialStories]);
+  }, [initialStories, archiveMediaStats, mediaSelected]);
 
-  const visible = useMemo(
+  const localVisible = useMemo(
     () =>
       (categoriesSelected.includes(andersTopic)
         ? [...initialStories.filter(story => !isAndersWinnerskjoldStory(story)), ...andersStories]
@@ -612,7 +672,33 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     [initialStories, andersStories, categoriesSelected, mediaSelected]
   );
 
+  const visible = useMemo(() => {
+    if (!archivePage || (!archivePage.asOf && archivePage.stories.length === 0)) return localVisible;
+    const liveByUrl = new Map(initialStories.map(story => [story.sources[0]?.url, story]));
+    const items = archivePage.stories.map(story => {
+      const live = liveByUrl.get(story.sources[0]?.url);
+      return live ? { ...live, category: story.category, id: story.id } : story;
+    });
+    const byUrl = new Map(items.map(story => [story.sources[0]?.url || story.id, story]));
+    // Preserve the dedicated person index, including matches in repaired publisher text.
+    if (categoriesSelected.includes(andersTopic)) {
+      for (const story of andersStories.filter(story => matchesMediaSelection(story, mediaSelected))) {
+        const key = story.sources[0]?.url || story.id;
+        if (!byUrl.has(key)) byUrl.set(key, story);
+      }
+    }
+    return deduplicateNewsStories([...byUrl.values()].sort((a, b) =>
+      storyTime(b.publishedAt) - storyTime(a.publishedAt) || b.id.localeCompare(a.id)));
+  }, [archivePage, initialStories, localVisible, categoriesSelected, mediaSelected, andersStories]);
+
+  function startArchive() {
+    setArchiveMode(true);
+    setArchiveRequest(null);
+    setVisibleCount(20);
+  }
+
   function toggleCategory(item: string) {
+    startArchive();
     setCategoriesSelected((current) =>
       current.includes(item)
         ? current.filter((value) => value !== item)
@@ -621,6 +707,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
   }
 
   function toggleMedia(item: string) {
+    startArchive();
     setMediaSelected((current) =>
       current.includes(item)
         ? current.filter((value) => value !== item)
@@ -655,7 +742,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
           type="button"
           aria-pressed={categoriesSelected.length === 0}
           className={`filterTab ${categoriesSelected.length === 0 ? "active" : ""}`}
-          onClick={() => setCategoriesSelected([])}
+          onClick={() => { startArchive(); setCategoriesSelected([]); }}
         >
           Alle emner
         </button>
@@ -688,7 +775,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
             type="button"
             aria-pressed={mediaSelected.length === 0}
             className={`mediaLink mediaAllLink ${mediaSelected.length === 0 ? "active" : ""}`}
-            onClick={() => setMediaSelected([])}
+            onClick={() => { startArchive(); setMediaSelected([]); }}
           >
             Alle medier
           </button>
@@ -717,10 +804,10 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
 
       {categoriesSelected.includes(andersTopic) && andersStatus === "loading" && <p role="status">Henter Anders W.-arkivet…</p>}
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
-      {(categoriesSelected.length > 0 || mediaSelected.length > 0) && (
+      {archiveMode && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
-          <span role="status" aria-live="polite">{!fullFeedReady && visible.length === 0 ? (fullFeedError ? "Det fulde feed kunne ikke hentes. Prøver igen automatisk." : "Henter flere nyheder til dine valgte filtre…") : visible.length === 0 ? "Ingen nyheder matcher de valgte filtre i de indlæste nyheder." : `${visible.length} nyheder matcher dine valg.${!fullFeedReady ? " Flere nyheder indlæses." : ""}`}</span>
-          <button type="button" className="filterTab" onClick={() => { setCategoriesSelected([]); setMediaSelected([]); setVisibleCount(20); }}>Nulstil alle filtre</button>
+          <span role="status" aria-live="polite">{archivePage?.error ? "Arkivet kunne ikke hentes. Viser tilgængelige nyheder." : !archivePage || archivePage.loading ? "Søger i hele nyhedsarkivet…" : visible.length === 0 && archivePage.nextOffset === null ? "Ingen nyheder matcher dine valg i arkivet." : `${visible.length} matchende nyheder indlæst fra arkivet.`}</span>
+          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
         </div>
       )}
       <div className="storyList">
@@ -728,6 +815,11 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
           <StoryCard key={story.id} story={story} />
         ))}
       </div>
+      {archiveMode && archivePage?.error && <button type="button" className="filterTab" onClick={loadNextArchivePage}>Prøv arkivet igen</button>}
+      {archiveMode && archivePage && !archivePage.error && archivePage.nextOffset !== null && visibleCount >= visible.length &&
+        <button type="button" className="filterTab" disabled={archivePage.loading} onClick={loadNextArchivePage}>{archivePage.loading ? "Indlæser…" : "Vis flere nyheder fra arkivet"}</button>}
+      {!archiveMode && visibleCount >= visible.length &&
+        <button type="button" className="filterTab" onClick={startArchive}>Vis hele arkivet</button>}
       {visibleCount < visible.length && (
         <div ref={loadMoreRef} className="newsLoadMore" aria-hidden="true">
           Indlæser flere nyheder…
