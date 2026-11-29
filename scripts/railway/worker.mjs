@@ -202,6 +202,8 @@ async function runJobs(client) {
   try {
     const { rows } = await client.query("select to_regprocedure('public.oeldk_filtered_archive_v1(jsonb,jsonb,integer,timestamp with time zone)') is not null as present");
     if (!rows[0]?.present) await client.query(await readFile(new URL("filtered-archive.sql", import.meta.url), "utf8"));
+    const v2 = await client.query("select to_regprocedure('public.oeldk_filtered_archive_v2(jsonb,jsonb,integer,timestamp with time zone)') is not null as present");
+    if (!v2.rows[0]?.present) await client.query(await readFile(new URL("filtered-archive-v2.sql", import.meta.url), "utf8"));
   } catch (error) { console.warn("Archive filter migration:", String(error)); }
   try { await ensureAndersArchive(client); }
   catch (error) { console.warn("Anders archive migration:", String(error)); }
