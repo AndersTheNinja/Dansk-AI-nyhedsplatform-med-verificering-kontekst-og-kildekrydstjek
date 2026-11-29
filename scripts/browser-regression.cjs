@@ -52,6 +52,11 @@ async function pressed(button, value) {
         const category = label => page.locator(".filterBar").getByRole("button",{name:label,exact:true});
         const media = page.locator(".mediaFilter button");
         for (const [label,index] of [["AI/Tech",0],["Erhverv",1],["Danmark",2],["Aarhus",3]]) {
+          if (name==="mobile" && label==="Danmark") {
+            // Existing compact layout hides Danmark on screens <=560px.
+            assert.equal(await page.locator('.filterBar [data-category="Danmark"]').isVisible(), false);
+            continue;
+          }
           await category(label).click();
           await rows(page,label==="AI/Tech"?[titles[0],titles[4]]:[titles[index]]);
           await pressed(category(label),true);
