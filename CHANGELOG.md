@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – automatiske regressionstests
+- Ny GitHub Actions-kørsel på PR, push til main, dagligt og manuelt. Node 22, eksisterende tests, typecheck og build; separat Chromium-job med mockede API-svar på mobil og desktop.
+- Nye browsertests af kategori-, medie- og personfiltre, kombination/nulstilling, resumépreview, tastaturudfoldning, artikellinks og reload. Nye enhedstests af Anders W.-matchning.
+- Berører T01–T03, T06–T09, T13–T14 og DOC-01. Dækning og huller dokumenteret i REGRESSION_TESTS.md; ingen produktionskode ændret. Første version (PR #59, Actions 46280537703): 105/105 tests, build, TypeScript og desktop/mobil bestået. Nyere arkivændringer #60/#61 krævede ny branch og udvidet browsertest af arkivtotal og scroll-paginering. Ny CI-kørsel skal verificeres; branch protection, fuld livedækning og den rapporterede menufejl er ikke løst med denne ændring.
+
 ## 2026-11-29 – arkivtæller og synlig indlæsning
 - Ejer rapporterede for få viste artikler; læst live browsertekst viste 39 indlæste arkivfund, mens kun 20 kort kunne vises inden scroll. Offentlig API på b092b1a testet: Berlingske 35, AI/Tech 31, kombination 40 og næste side 34 uden ID-overlap; offset 1000 gav 32. API returnerede flere sider korrekt.
 - UI-02/T01/T11: v2 RPC returnerer totalMatches før sidebegrænsning og før efterfølgende kvalitetskontrol; UI adskiller arkivfund fra faktisk viste kort. Hele den hentede portion vises, næste side har synlig knap og scroll-observer. v1 fallback bevarer paginering ved manglende v2.
