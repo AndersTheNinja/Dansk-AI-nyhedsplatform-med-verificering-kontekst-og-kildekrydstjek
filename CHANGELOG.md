@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – automatiske regressionstests
+- Ny GitHub Actions-kørsel på PR, push til main, dagligt og manuelt. Node 22, eksisterende tests, typecheck og build; separat Chromium-job med mockede API-svar på mobil og desktop.
+- Nye browsertests af kategori-, medie- og personfiltre, kombination/nulstilling, resumépreview, tastaturudfoldning, artikellinks og reload. Nye enhedstests af Anders W.-matchning.
+- Berører T01–T03, T06–T09, T13–T14 og DOC-01. Dækning og huller dokumenteret i REGRESSION_TESTS.md; ingen produktionskode ændret. CI-resultat skal verificeres på PR/Actions; branch protection, fuld livedækning og den rapporterede menufejl er ikke løst med denne ændring.
+
 ## 2026-11-29 – kombinerede emne- og mediefiltre
 - Ejer præciserer at flere medier og emner stadig skal kunne kombineres. UI-02/T01: OR inden for grupper, AND mellem grupper; eksisterende logik bevaret.
 - Udvælgelse reserverer plads til tilgængelige medie/emne-par, og visning skelner foreløbigt feed fra tomme resultater. Tidligere status/nulstillingsrettelse: 6028caa9.
