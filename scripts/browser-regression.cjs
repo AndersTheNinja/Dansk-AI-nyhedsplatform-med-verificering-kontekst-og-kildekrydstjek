@@ -7,7 +7,7 @@ const summary = Array.from({length: 20}, (_, i) => "Prøveord" + i + " er en sæ
 const story = (id, category, sourceLabel, host, title, minute, extra = {}) => ({
   id, category, sourceLabel, title, published: "I dag",
   publishedAt: "2026-11-27T12:" + minute + ":00Z", publishedDate: "13:" + minute + " · 27. nov.",
-  summary: summary.replaceAll("Prøveord", id+"ord"), aiSummary: summary.replaceAll("Prøveord", id+"ord"), why: "Test", verification: "confirmed", verificationText: "Test",
+  summary: summary.replaceAll("Prøveord", id.replace(/[^a-z0-9]/gi,"")+"ord"), aiSummary: summary.replaceAll("Prøveord", id.replace(/[^a-z0-9]/gi,"")+"ord"), why: "Test", verification: "confirmed", verificationText: "Test",
   neutrality: {wording:100,wordingNote:"",wordingExamples:[],sources:100,sourcesNote:"",sourcesExamples:[]},
   sources: [{label: sourceLabel, url: "https://" + host + "/nyheder/" + id}], ...extra
 });
@@ -36,10 +36,10 @@ function archiveResponse(params, paged) {
   return {stories:selected.slice(offset,offset+40),asOf,totalMatches:count,nextOffset:offset+40<count?offset+40:null};
 }
 async function rows(page, expected) {
-  await page.waitForFunction(expected => {
+  try { await page.waitForFunction(expected => {
     const status = document.querySelector(".filterFeedback [role=status]")?.textContent || "";
     return !status.includes("Søger") && !status.includes("kunne ikke hentes") && JSON.stringify([...document.querySelectorAll(".storyList .storyRow h2")].map(e => e.textContent)) === JSON.stringify(expected);
-  }, expected, {timeout:10000});
+  }, expected, {timeout:10000}); } catch(error) { console.error("Rows expected:",expected,"actual:",await page.locator(".storyList .storyRow h2").allTextContents(),"status:",await page.locator(".filterFeedback").allTextContents()); throw error; }
 }
 async function pressed(button, value) {
   assert.equal(await button.getAttribute("aria-pressed"), String(value));
