@@ -20,6 +20,25 @@ Oprettet 2026-11-29. Dette er en testplan, ikke en rapport om gennemførte tests
 | T14 | OPS-03 | Build/lint og eksisterende tests; ingen eksponerede tokens eller databasehemmeligheder; beskyttede endpoints afviser uautoriseret adgang. |
 | T15 | DOC-01 | Dokumentation opdateret; changelog peger på ændring og tests; eventuelle afløste krav markeres. |
 
+## Automatiske kørsler (29. november 2026)
+GitHub Actions: `.github/workflows/oel-regression.yml`. Kører på PR mod main, push til main, dagligt 05:15 UTC og manuelt. Node 22, npm ci, npm test, TypeScript-check og build. Separat browserjob med Chromium på lokal Next.js-server, mobil- og desktopviewport, faste simulerede API-svar; ingen produktionsdata, API-nøgler eller AI-kald. Browserdiagnostik gemmes ved fejl.
+
+| ID | Automatisk dækning | Udestår |
+|---|---|---|
+| T01 | Browser: kategorier, medier, Anders W., kombinerede filtre (inkl. Berlingske/AI og flere medier/emner), tomt resultat, nulstilling, reload og aria-pressed | Alle øvrige browsere, historik/back-knap og live |
+| T02 | Browser: sortering af fixture og originalt link i nyt vindue | Betalingsmur, layout, metadata fuldt ud |
+| T03 | Browser: 35/65 ord, klik og tastaturudfoldning | Redaktionel faktakvalitet og komplette sætninger |
+| T04–05 | Eksisterende kvalitets- og indlæsningstests dækker dele | Fuld AI/foto-browserdækning |
+| T06–07 | Eksisterende news-quality.test.mjs | Live-data og rådata |
+| T08 | Ishockey i news-quality.test.mjs | Sponsoreret indhold og live |
+| T09 | anders-topic.test.mjs samt browserfixture for historisk personarkiv | Database/metadata ved RSS-refresh |
+| T10–12 | Ingen komplet automatisk kontrol; delvise kildetests kan eksistere | Live-mængder, arkiv, kilder og databasetællere |
+| T13 | Eksisterende first-news-load.test.mjs (cache og mock af API) | Reelle Railway-fejl og collector |
+| T14 | npm ci, test, check, build | Sikkerhedsaudit/autorisation og lint separat |
+| T15 | Arbejdsregel i AGENTS.md | Teknisk blokering af manglende dokumentation |
+
+Kørselsresultater skal ses i GitHub Actions; etablering af workflow er ikke bevis på grøn kørsel. Branch protection/deploy-gate er ikke etableret af denne ændring. Testene simulerer data og beviser ikke live-funktion eller en rettelse af den åbne menufejl.
+
 ## Fast færdigmeldingsskabelon
 - Ændring/PR/commit:
 - Berørte krav/test-ID'er:
