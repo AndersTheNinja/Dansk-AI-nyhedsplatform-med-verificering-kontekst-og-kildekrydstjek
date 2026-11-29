@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – automatiske regressionstests
+- Ny GitHub Actions-kørsel på PR, push til main, dagligt og manuelt. Node 22, eksisterende tests, typecheck og build; separat Chromium-job med mockede API-svar på mobil og desktop.
+- Nye browsertests af kategori-, medie- og personfiltre, kombination/nulstilling, resumépreview, tastaturudfoldning, artikellinks og reload. Nye enhedstests af Anders W.-matchning.
+- Berører T01–T03, T06–T09, T13–T14 og DOC-01. Dækning og huller dokumenteret i REGRESSION_TESTS.md; ingen produktionskode ændret. CI-resultat skal verificeres på PR/Actions; branch protection, fuld livedækning og den rapporterede menufejl er ikke løst med denne ændring.
+
 ## 2026-11-29 – projekthukommelse
 - Ejer har godkendt central dokumentation: AGENTS.md, REQUIREMENTS.md, REGRESSION_TESTS.md og denne changelog. Ingen ændring af applikationskode tilsigtet. Tests af appen er ikke kørt som led i dokumentationsoprettelsen.
 - Åben fejl: menuknapper virker ikke ifølge ejers melding; endnu ikke verificeret rettet. Krav UI-02, test T01.
