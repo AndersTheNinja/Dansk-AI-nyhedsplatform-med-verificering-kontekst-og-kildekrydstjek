@@ -3,6 +3,7 @@ import { Pool } from "pg";
 const queries: Readonly<Record<string, { args: readonly string[]; sql: string }>> = {
   oeldk_anders_archive_v2: { args: [], sql: "select public.oeldk_anders_archive_v2() as result" },
   anders_winnerskjold_archive: { args: [], sql: "select public.anders_winnerskjold_archive() as result" },
+  oeldk_filtered_archive_v3: { args: ["p_categories", "p_media", "p_offset", "p_as_of", "p_limit"], sql: "select public.oeldk_filtered_archive_v3($1::jsonb, $2::jsonb, $3::integer, $4::timestamptz, $5::integer) as result" },
   oeldk_filtered_archive_v2: { args: ["p_categories", "p_media", "p_offset", "p_as_of"], sql: "select public.oeldk_filtered_archive_v2($1::jsonb, $2::jsonb, $3::integer, $4::timestamptz) as result" },
   oeldk_filtered_archive_v1: { args: ["p_categories", "p_media", "p_offset", "p_as_of"], sql: "select public.oeldk_filtered_archive_v1($1::jsonb, $2::jsonb, $3::integer, $4::timestamptz) as result" },
   oeldk_archive_page: { args: ["p_limit", "p_offset"], sql: "select public.oeldk_archive_page($1::integer, $2::integer) as result" },

@@ -13,6 +13,7 @@ const MEDIA = new Set(["Altinget", "Berlingske", "Børsen", "Computerworld", "DR
 const NO_CACHE = { "Cache-Control": "no-store" };
 const pageCache = new ArchivePageCache();
 const readGate = new ArchiveReadGate(2);
+let nativeUnavailableUntil = 0;
 const timeFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", hour: "2-digit", minute: "2-digit" });
 const dateFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", day: "numeric", month: "short", year: "numeric" });
 
@@ -73,31 +74,61 @@ export async function GET(req: NextRequest) {
       body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
       signal: AbortSignal.timeout(10000)
     } as const;
-    let rows: unknown;
     let totalMatches: number | null = null;
-    try {
-      const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v2", request));
-      if (!result.ok) throw new Error("Archive count unavailable");
-      const data = await result.json();
-      if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) throw new Error("Invalid archive count");
-      rows = data.rows;
-      totalMatches = data.totalMatches;
-    } catch {
-      const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", request));
-      if (!result.ok) throw new Error("Archive RPC unavailable");
-      rows = await result.json();
+    let nativeRows: any[] | null = null;
+    const limit = PAGE_SIZE * batch;
+    let databaseMode = "legacy";
+    if (Date.now() >= nativeUnavailableUntil) {
+      try {
+        const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v3", {
+          ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf, p_limit: limit }),
+          signal: AbortSignal.timeout(10000)
+        }));
+        if (!result.ok) throw new Error("Native archive unavailable");
+        const data = await result.json();
+        if (!Array.isArray(data?.rows) || data.rows.length > limit + 1 || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) {
+          throw new Error("Invalid native archive page");
+        }
+        nativeRows = data.rows;
+        totalMatches = data.totalMatches;
+        databaseMode = "native";
+      } catch {
+        // Keep the existing v1/v2 reads available until the migration is installed,
+        // or if the new function is temporarily unavailable.
+        nativeUnavailableUntil = Date.now() + 60_000;
+      }
     }
-    if (!Array.isArray(rows)) throw new Error("Invalid archive result");
-    const { collected, scanned, hasMore } = await collectArchivePages(rows, offset, batch, async nextOffset => {
-      const response = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", {
-        ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: nextOffset, p_as_of: asOf }),
-        signal: AbortSignal.timeout(10000)
-      }));
-      if (!response.ok) throw new Error("Archive background page unavailable");
-      const nextRows: unknown = await response.json();
-      if (!Array.isArray(nextRows)) throw new Error("Invalid archive background page");
-      return nextRows;
-    }, PAGE_SIZE);
+    let collected: any[], scanned: number, hasMore: boolean;
+    if (nativeRows !== null) {
+      collected = nativeRows.slice(0, limit);
+      scanned = collected.length;
+      hasMore = nativeRows.length > limit;
+    } else {
+      let rows: unknown;
+      try {
+        const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v2", { ...request, signal: AbortSignal.timeout(10000) }));
+        if (!result.ok) throw new Error("Archive count unavailable");
+        const data = await result.json();
+        if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) throw new Error("Invalid archive count");
+        rows = data.rows;
+        totalMatches = data.totalMatches;
+      } catch {
+        const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", { ...request, signal: AbortSignal.timeout(10000) }));
+        if (!result.ok) throw new Error("Archive RPC unavailable");
+        rows = await result.json();
+      }
+      if (!Array.isArray(rows)) throw new Error("Invalid archive result");
+      ({ collected, scanned, hasMore } = await collectArchivePages(rows, offset, batch, async nextOffset => {
+        const response = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", {
+          ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: nextOffset, p_as_of: asOf }),
+          signal: AbortSignal.timeout(10000)
+        }));
+        if (!response.ok) throw new Error("Archive background page unavailable");
+        const nextRows: unknown = await response.json();
+        if (!Array.isArray(nextRows)) throw new Error("Invalid archive background page");
+        return nextRows;
+      }, PAGE_SIZE));
+    }
     const candidates = collected.map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
@@ -110,7 +141,7 @@ export async function GET(req: NextRequest) {
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null }), cacheable: summaryLookupOk && totalMatches !== null };
+    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode }), cacheable: summaryLookupOk && totalMatches !== null };
     });
     return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS" } });
   } catch (error) {
