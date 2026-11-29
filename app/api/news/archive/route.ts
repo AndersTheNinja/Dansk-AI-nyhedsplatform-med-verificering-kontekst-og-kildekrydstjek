@@ -60,13 +60,25 @@ export async function GET(req: NextRequest) {
   }
   const asOf = new Date(asOfTime).toISOString();
   try {
-    const result = await databaseRpc("oeldk_filtered_archive_v1", {
+    const request = {
       method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
       signal: AbortSignal.timeout(10000)
-    });
-    if (!result.ok) throw new Error("Archive RPC unavailable");
-    const rows: unknown = await result.json();
+    } as const;
+    let rows: unknown;
+    let totalMatches: number | null = null;
+    try {
+      const result = await databaseRpc("oeldk_filtered_archive_v2", request);
+      if (!result.ok) throw new Error("Archive count unavailable");
+      const data = await result.json();
+      if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) throw new Error("Invalid archive count");
+      rows = data.rows;
+      totalMatches = data.totalMatches;
+    } catch {
+      const result = await databaseRpc("oeldk_filtered_archive_v1", request);
+      if (!result.ok) throw new Error("Archive RPC unavailable");
+      rows = await result.json();
+    }
     if (!Array.isArray(rows)) throw new Error("Invalid archive result");
     const candidates = rows.slice(0, PAGE_SIZE).map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
     let ready = new Map<string, Story>();
@@ -79,7 +91,7 @@ export async function GET(req: NextRequest) {
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return NextResponse.json({ stories, asOf, nextOffset: rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null }, { headers: NO_CACHE });
+    return NextResponse.json({ stories, asOf, totalMatches, nextOffset: rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null }, { headers: NO_CACHE });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });
