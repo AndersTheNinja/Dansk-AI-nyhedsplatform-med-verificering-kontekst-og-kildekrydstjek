@@ -16,8 +16,15 @@ export class ArchivePageCache {
   private entries = new Map<string, Cached>();
   private inflight = new Map<string, Promise<Produced>>();
   private bytes = 0;
-  constructor(private maxBytes = 32 * 1024 * 1024, private ttl = 120_000,
-    private maxEntries = 256, private maxInflight = 16, private now = Date.now) {}
+  private maxBytes: number;
+  private ttl: number;
+  private maxEntries: number;
+  private maxInflight: number;
+  private now: () => number;
+  constructor(maxBytes = 32 * 1024 * 1024, ttl = 120_000, maxEntries = 256, maxInflight = 16, now = Date.now) {
+    this.maxBytes = Math.max(1, maxBytes); this.ttl = ttl;
+    this.maxEntries = Math.max(1, maxEntries); this.maxInflight = Math.max(1, maxInflight); this.now = now;
+  }
   private remove(key: string) {
     const value = this.entries.get(key);
     if (value) { this.bytes -= value.bytes; this.entries.delete(key); }
@@ -61,7 +68,8 @@ export class ArchivePageCache {
 export class ArchiveReadGate {
   private active = 0;
   private queue: (() => void)[] = [];
-  constructor(private concurrency = 2) {}
+  private concurrency: number;
+  constructor(concurrency = 2) { this.concurrency = Math.max(1, concurrency); }
   async run<T>(load: () => Promise<T>): Promise<T> {
     if (this.active < this.concurrency) this.active++;
     else await new Promise<void>(resolve => this.queue.push(resolve));
@@ -82,9 +90,11 @@ export async function collectArchivePages<T>(first: T[], offset: number, batch: 
   for (let n = 1; n < batch && hasMore; ) {
     const count = Math.min(2, batch - n);
     const start = offset + collected.length;
-    const pages = await Promise.all(Array.from({ length: count }, (_, i) => read(start + i * pageSize)));
-    for (const rows of pages) {
+    const pages = await Promise.allSettled(Array.from({ length: count }, (_, i) => read(start + i * pageSize)));
+    for (const page of pages) {
       if (!hasMore) break;
+      if (page.status === 'rejected') throw page.reason;
+      const rows = page.value;
       collected.push(...rows.slice(0, pageSize));
       hasMore = rows.length > pageSize;
     }
