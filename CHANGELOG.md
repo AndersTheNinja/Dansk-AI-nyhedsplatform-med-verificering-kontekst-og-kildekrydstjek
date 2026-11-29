@@ -1,0 +1,71 @@
+# ØL.dk – ændringshistorik
+
+Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
+
+## 2026-11-29 – projekthukommelse
+- Ejer har godkendt central dokumentation: AGENTS.md, REQUIREMENTS.md, REGRESSION_TESTS.md og denne changelog. Ingen ændring af applikationskode tilsigtet. Tests af appen er ikke kørt som led i dokumentationsoprettelsen.
+- Åben fejl: menuknapper virker ikke ifølge ejers melding; endnu ikke verificeret rettet. Krav UI-02, test T01.
+
+## 2026-11-26 – Anders W. og arkiv
+- Centraliseret personmatchning og bevaret relevante borgmesterreferencer i offentlig artikeltekst, URL og resumé (46d14765, fe10b2ec).
+- Genskabt manglende artikler og historik, kombineret arkiv uden at miste resuméer (a2ce2a2c, 11bec3de).
+- Planlagt artikelberigelse og hurtig besøgsvisning (1e9c8609, d45434b4).
+- Fuld historik via databasefunktion, begrænset web-forbindelse og fallback; metadata bevares ved RSS-refresh (6f54475b, eb4efa46, aca5e350, 658e107d).
+
+## 2026-11-25 – dubletter, filtre og historik
+- Politiken titelvarianter deduplikeret via artikel-ID (c59bb413).
+- Udvidet planlagt indsamling og arkivtæller (9c8eb6e7).
+- Højst ét synligt kort pr. medie/publiceringsminut; opdateret regressionstest (6d1219ee, b9e5d8c8).
+- Ishockey udelukket fra visning, cache og import; regressionstilfælde for ikke-relaterede nyheder (61ef1c6e, 12b7381c, 175fb8d3).
+- Anders W. dedikeret endpoint, fuldt arkiv og tæller (ee451c92, b861a9db).
+- Dubletter på tværs af medier, alternative kilder og bevarelse af forskellige hændelser (27c51659, 3a25c950; PR #54).
+- Historiske udgivelsesdatoer bevares (7a8dcaba; PR #55).
+
+## 2026-11-24 – visning og deduplikering
+- Samme medie/overskrift og næsten ens titler, herunder Politiken, deduplikeres; regressionstest (bda512a1, f2243903, 88e6d32a).
+- Udfoldningspil for længere resumé uanset foto (bfcc12f6).
+- Mobil-preview 35 ord; desktop bevarer 65 ord (2e664527).
+
+## 2026-11-23 – feed og desktop
+- Politiken billedsøgning ved alternative titler/blokerede probes (6a88355c).
+- Desktop-preview 65 ord og tættere linjeafstand (d8e5d170, 3da98e2c, 309e7b4c, 8d2638dd), 12 px luft over Seneste nyheder (e2d1f796).
+- Feedgrænse 200 → 500 AI-klare artikler (5aea00aa); særskilt fra målet 200 nye pr. døgn.
+
+## 2026-11-19–20 – resumé, billeder, kilder og arkiv
+- Generationsmål 80–100 ord med fulde sætninger, oprindeligt 25 ord preview; JSX og kvalitetskontrol rettet (3eb31183, 35854cd9, 06b216cd).
+- Berlingske fallback ved 403/429 og verificeret JP RSS (b45a68ef, 763beea0).
+- Pagineret arkiv med 14k+ artikler, dynamisk sitemap, historiske links, mediefilter og klassisk feed-layout (61deec69, e68ae39a, 5d605112, c1282072, 5c5e150d, 15bf2b5a, 63fc0bf4).
+- Feed med op til 200 AI-resuméer og fejlrettet collector-tæller (93e4d60c, 52917b5b).
+- Klikbar udfoldning, kamera kun for faktisk indlæst foto, billede sammen med resumé (49e777a5, e3977fee, 0acd2c65, 6b6c613a).
+- Genoprettet Børsen/Altinget, balanceret kildevalg og AI-generation (fd586ba2, 4684d6fb).
+
+## 2026-11-15–17 – billeder, historik og database
+- Railway PostgreSQL-forberedelse (1bf6dc31; PR #45), 45 sekunders snapshot-cache og graceful fallback (0e11214c, 4fbea9e3).
+- Billedpil/kamera og placering ved LÆS MERE; flere layoutiterationer (1f3b705c, 7be35492, 18a35a9e, 8dd70615, c480a18d, c53e4f31, 4c6ec24d, 914eb266, 57d44fe6).
+- Historiske nyheder uden AI-tekst understøttet (5763710f, b915d57d, fd9e0b2f, e397c7e2).
+- Midlertidigt fuldt resumé uden udfoldning (d67550eb, 2d42bb87, 69119494); senere afløst af klik-udfoldning 20. nov.
+- Klik på resumé viser foto, tastaturfokus, tidens fontstørrelse (b55db337, c8b367b1, c6cb3749).
+- Tidligere generationsmål 50–60 ord og cacheversionering (7b95dbfc, fa0ff2c2, b5cd2232); senere ændret til 80–100 ord.
+- Y.dk offentlige uddrag begrænset til 100 ord (69320dbb), TechSavvy billedgenopretning (7b73118a).
+
+## 2026-11-10–12 – stabilitet og AI
+- Kvalitetskontrol af komplette, faktuelle AI-sætninger og reparation fra kilde (cf88d3d5).
+- RSS/WEB-badges fjernet, loadingtekst justeret (762749cc, 37080e7f, cb153f8f).
+- Resuméer mod 100 ord, kildekrav og cachemigration (b53d22d8, 0b8ab92a, 55a8d608, 7911f565).
+- Snapshot-timeout fallback, tydelig midlertidig uddragslabel og cachefejlshåndtering (07107030, 2a39aca1, 97b78adc).
+- Planlagt let collector, længere baggrundslæsninger uden langsommere besøgsvisning, RPC-diagnostik, AI fallback og mediestatistik-cache (00dac36b, 860f9f63, 492ab525, accb89d7, 7ad64ee9, ed9f87f8).
+
+## 2026-10-04–06 – tidligere aftaler fra samtaler
+- Navn ØL.dk, tidligere KONTEKST; tidlig godkendt tagline Øjeblikkelig & Lødig, LIVE-tæller, 18 px overskrifter og robust eller skjult resumé.
+- Kronologi, dubletter, filtrering, ca. tre tekstlinjer også for abonnementer når muligt, udfoldning og korrekte kilder/abonnementsmarkører.
+- TV2 tilføjet, Nordjyske og Fyens.dk fjernet; forkortede mobilmedienavne og TV2-scraping uden UI-tekst.
+- Tidlig deploy via Vercel; senere Railway valgt. Øvrige historiske beslutninger registreret i REQUIREMENTS.md; eksakte tidligere datoer/commits ikke fuldt rekonstrueret.
+
+## Skabelon til næste ændring
+- Dato / titel:
+- Ejerkrav / årsag:
+- Løsning og berørte krav-ID'er:
+- PR/commit:
+- Tests og resultater:
+- Deploy/live-status:
+- Udestående punkter og eventuelle afløste krav:
