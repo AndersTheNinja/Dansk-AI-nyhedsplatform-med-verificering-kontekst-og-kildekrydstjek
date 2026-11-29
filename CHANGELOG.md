@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – automatisk samlet arkivfeed (PR 63 efterfulgt af ny branch)
+- Ejer ønsker hele søgeresultatet automatisk uden scroll eller klik. Første 40 rå fund vises hurtigt; efterfølgende batches på op til 200, samme asOf, indtil nextOffset er null. Filterskift afbryder hentning; dubletkontrol og lazy rendering bevares.
+- Eksisterende v1/v2 database-RPC genbruges. Ny v3 migration blev ikke gennemført. Kode genanvendt på aktuel main efter mergekonflikt i PR 63; eksisterende CI-dokumentation og tests bevaret.
+- Tilføjet unit regression for cursor, tomme sider og afbrydelse, samt desktop/mobil-browserregression for automatisk indlæsning uden scroll. CI og live er ikke verificeret på tidspunktet for denne dokumentation.
+
 ## 2026-11-29 – automatiske regressionstests
 - Ny GitHub Actions-kørsel på PR, push til main, dagligt og manuelt. Node 22, eksisterende tests, typecheck og build; separat Chromium-job med mockede API-svar på mobil og desktop.
 - Nye browsertests af kategori-, medie- og personfiltre, kombination/nulstilling, resumépreview, tastaturudfoldning, artikellinks og reload. Nye enhedstests af Anders W.-matchning.
