@@ -600,6 +600,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     }
   }
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const archiveNextRef = useRef<HTMLButtonElement | null>(null);
   const categories = ["AI/Tech", "Erhverv", "Danmark", "Aarhus"];
   const andersTopic = "ANDERS W.";
   const [andersArchive, setAndersArchive] = useState<Story[]>([]);
@@ -735,6 +736,18 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     return () => observer.disconnect();
   }, [visibleCount, visible.length]);
 
+  useEffect(() => {
+    const node = archiveNextRef.current;
+    if (!node || !archivePage || archivePage.loading || archivePage.error || archivePage.nextOffset === null) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      loadNextArchivePage();
+    }, { rootMargin: "500px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [archiveQuery, archivePage, visibleCount, visible.length]);
+
   return (
     <section id="feed">
       <div className="filterBar">
@@ -817,8 +830,8 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       </div>
       {archiveMode && archivePage?.error && <button type="button" className="filterTab" onClick={loadNextArchivePage}>Prøv arkivet igen</button>}
       {archiveMode && archivePage && !archivePage.error && archivePage.nextOffset !== null && visibleCount >= visible.length &&
-        <button type="button" className="filterTab" disabled={archivePage.loading} onClick={loadNextArchivePage}>{archivePage.loading ? "Indlæser…" : "Vis flere nyheder fra arkivet"}</button>}
-      {!archiveMode && visibleCount >= visible.length &&
+        <button ref={archiveNextRef} type="button" className="filterTab" disabled={archivePage.loading} onClick={loadNextArchivePage}>{archivePage.loading ? "Indlæser…" : "Vis flere nyheder fra arkivet"}</button>}
+      {!archiveMode && (fullFeedReady || fullFeedError) && visibleCount >= visible.length &&
         <button type="button" className="filterTab" onClick={startArchive}>Vis hele arkivet</button>}
       {visibleCount < visible.length && (
         <div ref={loadMoreRef} className="newsLoadMore" aria-hidden="true">
