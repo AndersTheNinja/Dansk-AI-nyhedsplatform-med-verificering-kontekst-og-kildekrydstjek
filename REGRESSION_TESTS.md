@@ -4,7 +4,7 @@ Oprettet 2026-11-29. Dette er en testplan, ikke en rapport om gennemførte tests
 
 | Test-ID | Krav | Scenarie og forventning |
 |---|---|---|
-| T01 | UI-02 | På desktop og mobil: klik/tap hver menuknap/kategori/kilde/person, bekræft valgets visuelle tilstand og at feedet matcher; nulstil filtre, brug tilbage, genindlæs. Ingen døde knapper. |
+| T01 | UI-02 | På desktop og mobil: klik/tap hver menuknap/kategori/kilde/person, bekræft valgets visuelle tilstand og at feedet matcher; nulstil filtre, brug tilbage, genindlæs. Ingen døde knapper. Test Berlingske alene, AI/Tech alene, begge sammen, flere medier + flere emner, nulstilling af én gruppe, samt valg før fuldt feed er hentet. Test roligere kombinationer i begrænset feed: `node --experimental-strip-types --test tests/combined-filter-coverage.test.mjs` (Node 22+). |
 | T02 | UI-01, UI-04 | Bekræft kronologisk sortering, tid, kilde, overskrift, LÆS MERE, nyt vindue, betalingsmurindikator, kompakt layout, ingen RSS/WEB/læsetid. |
 | T03 | SUMMARY-01/02 | Langt resumé: omtrent 35 ord mobil, 65 desktop, klik/keyboard udfolder; komplet og faktuelt tekstgrundlag, ingen halvt afbrudte sætninger. |
 | T04 | SUMMARY-01/03 | Manglende eller fejlramt AI: ikke opfundet resumé; tydeligt markeret fallback eller skjult AI-tekst. Paywall: ingen omgåelse. |

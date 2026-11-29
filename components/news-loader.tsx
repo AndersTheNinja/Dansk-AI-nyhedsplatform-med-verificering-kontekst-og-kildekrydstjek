@@ -11,6 +11,7 @@ const FIRST_NEWS_LIMIT = 5;
 export function NewsLoader() {
   const [stories, setStories] = useState<Story[] | null>(null);
   const [error, setError] = useState(false);
+  const [fullFeedReady, setFullFeedReady] = useState(false);
   const fullNewsLoadedRef = useRef(false);
   const latestFullRequestRef = useRef(0);
 
@@ -51,7 +52,7 @@ export function NewsLoader() {
         // replace a newer one.
         if (isPreview && fullNewsLoadedRef.current) return;
         if (!isPreview && requestId !== latestFullRequestRef.current) return;
-        if (!isPreview) fullNewsLoadedRef.current = true;
+        if (!isPreview) { fullNewsLoadedRef.current = true; setFullFeedReady(true); }
 
         const totalCount = typeof data.totalCount === "number" ? data.totalCount : nextStories.length;
         notifyNewsCount(totalCount);
@@ -118,5 +119,5 @@ export function NewsLoader() {
     return <div className="newsLoadError" role="alert">Nyhederne kunne ikke hentes. Siden prøver automatisk igen.</div>;
   }
 
-  return <NewsFeed initialStories={stories} />;
+  return <NewsFeed initialStories={stories} fullFeedReady={fullFeedReady} fullFeedError={error} />;
 }
