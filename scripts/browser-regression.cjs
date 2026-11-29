@@ -1,0 +1,106 @@
+// Deterministic browser regression: no live databases, publishers or AI calls.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const origin = process.env.OEL_TEST_URL || "http://127.0.0.1:3100";
+const summary = Array.from({length: 20}, (_, i) => "Prøveord" + i + " er en sætning.").join(" ");
+const story = (id, category, sourceLabel, host, title, minute, extra = {}) => ({
+  id, category, sourceLabel, title, published: "I dag",
+  publishedAt: "2026-11-27T12:" + minute + ":00Z", publishedDate: "13:" + minute + " · 27. nov.",
+  summary, aiSummary: summary, why: "Test", verification: "confirmed", verificationText: "Test",
+  neutrality: {wording:100,wordingNote:"",wordingExamples:[],sources:100,sourcesNote:"",sourcesExamples:[]},
+  sources: [{label: sourceLabel, url: "https://" + host + "/nyheder/" + id}], ...extra
+});
+const stories = [
+  story("ai", "AI/Tech", "DR", "dr.dk", "Test af ny computerteknologi", "45"),
+  story("business", "Erhverv", "Børsen", "borsen.dk", "Test af nyt erhvervsprojekt", "44"),
+  story("dk", "Danmark", "TV 2", "tv2.dk", "Test af dansk togtrafik", "43"),
+  story("aarhus", "Aarhus", "DR", "dr.dk", "Test af ny park i Aarhus", "42")
+];
+const archived = story("mayor", "Aarhus", "Politiken", "politiken.dk", "Anders Winnerskjold omtaler historisk byplan", "01", {publishedAt:"2026-10-01T12:01:00Z",archiveOnly:true,aiSummary:undefined,andersOnly:true});
+const titles = stories.map(s => s.title);
+async function rows(page, expected) {
+  await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll(".storyList .storyRow h2")].map(e => e.textContent)) === JSON.stringify(expected), expected, {timeout:10000});
+}
+async function pressed(button, value) {
+  assert.equal(await button.getAttribute("aria-pressed"), String(value));
+}
+(async () => {
+  const browser = await chromium.launch({headless:true});
+  try {
+    for (const profile of [{name:"desktop",viewport:{width:1440,height:900}}, {name:"mobile",viewport:{width:390,height:844},isMobile:true,hasTouch:true}]) {
+      const {name,...options} = profile;
+      const context = await browser.newContext(options);
+      const page = await context.newPage();
+      page.setDefaultTimeout(15000);
+      try {
+        await page.route("**/*", async route => {
+          const url = new URL(route.request().url());
+          if (url.origin !== origin) return route.abort();
+          if (!url.pathname.startsWith("/api/")) return route.continue();
+          const payload = url.pathname === "/api/news" ? {stories,totalCount:15000,availableStories:stories.length}
+            : url.pathname === "/api/news/anders" ? {stories:[archived],totalCount:1}
+            : url.pathname === "/api/news/stats" ? {media:[{source:"DR",last24h:2,total:20}]}
+            : url.pathname === "/api/access" ? {subscriptionRequired:false}
+            : url.pathname === "/api/article-image" ? {imageUrl:null}
+            : {};
+          return route.fulfill({json:payload});
+        });
+        await page.goto(origin, {waitUntil:"domcontentloaded"});
+        await rows(page,titles);
+        const category = label => page.locator(".filterBar").getByRole("button",{name:label,exact:true});
+        const media = page.locator(".mediaFilter button");
+        for (const [label,index] of [["AI/Tech",0],["Erhverv",1],["Danmark",2],["Aarhus",3]]) {
+          await category(label).click();
+          await rows(page,[titles[index]]);
+          await pressed(category(label),true);
+          await category(label).click();
+          await rows(page,titles);
+          await pressed(category("Alle emner"),true);
+        }
+        const mediaButtons = [["Børsen",[titles[1]]],["DR",[titles[0],titles[3]]],[name==="mobile"?"TV2":"TV2.dk",[titles[2]]]];
+        const mediaButton = label => media.filter({has:page.locator(name==="mobile"?".mediaLabelMobile":".mediaLabelDesktop",{hasText:new RegExp("^"+label.replace(".","\\.")+"$")})});
+        for(const [label,expected] of mediaButtons) {
+          const button = mediaButton(label);
+          await button.click();
+          await rows(page,expected);
+          await pressed(button,true);
+          await page.locator(".mediaFilter").getByRole("button",{name:"Alle medier",exact:true}).click();
+          await rows(page,titles);
+        }
+        await category("AI/Tech").click();
+        await mediaButton("Børsen").click();
+        await rows(page,[]);
+        await page.getByText("Ingen nyheder matcher de valgte filtre i de indlæste nyheder.").waitFor();
+        await page.getByRole("button",{name:"Nulstil alle filtre"}).click();
+        await rows(page,titles);
+        const mayor = page.locator(".filterBar").getByRole("button",{name:"ANDERS W. (1)",exact:true});
+        await mayor.click();
+        await rows(page,[archived.title]);
+        await pressed(mayor,true);
+        await category("Alle emner").click();
+        await rows(page,titles);
+        const card = page.locator(".storyRow").first();
+        const text = card.locator(".aiSummaryText");
+        const countWords = async () => (await text.innerText()).trim().split(/\s+/).length;
+        assert.equal(await countWords(),name==="mobile"?35:65);
+        const headline = card.locator("h2");
+        await headline.click();
+        await page.waitForFunction(() => document.querySelector(".storyRow h2")?.getAttribute("aria-expanded")==="true");
+        assert.equal(await countWords(),summary.split(/\s+/).length);
+        await headline.press("Enter");
+        await page.waitForFunction(() => document.querySelector(".storyRow h2")?.getAttribute("aria-expanded")==="false");
+        assert.equal(await card.locator("a.readMore").getAttribute("target"),"_blank");
+        assert.equal(await card.locator("a.readMore").getAttribute("href"),stories[0].sources[0].url);
+        await page.reload({waitUntil:"domcontentloaded"});
+        await rows(page,titles);
+        await pressed(category("Alle emner"),true);
+        console.log("PASS",name,"category/media/person filters, reset, summary preview/expansion, links and reload");
+      } catch(error) {
+        fs.mkdirSync("regression-artifacts",{recursive:true});
+        await page.screenshot({path:"regression-artifacts/"+name+".png",fullPage:true}).catch(()=>{});
+        throw error;
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});
