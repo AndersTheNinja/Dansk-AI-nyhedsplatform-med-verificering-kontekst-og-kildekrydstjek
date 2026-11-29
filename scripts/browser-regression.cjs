@@ -141,14 +141,15 @@ async function pressed(button, value) {
           return p.getAll("topic").includes("AI/Tech") && p.getAll("media").includes("Berlingske");
         }), "combined filter must query archive");
         paged = true;
-        await page.getByRole("button",{name:"Vis hele arkivet",exact:true}).click();
-        await rows(page,[...titles,...older.slice(0,35).map(s=>s.title)]);
-        await page.getByText(/40 nyheder vist · 45 fund i hele arkivet/).waitFor();
-        await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).scrollIntoViewIfNeeded();
+        const beforeArchive = archiveRequests.length;
+        await page.reload({waitUntil:"domcontentloaded"});
+        // No scroll or button click: all pages must arrive automatically.
+        await page.getByText(/45 nyheder indlæst · 45 fund i hele arkivet.*Hele søgeresultatet er indlæst/).waitFor();
+        assert.ok(archiveRequests.slice(beforeArchive).some(q => new URLSearchParams(q).get("offset")==="40"),"automatic loading must request next archive page");
+        assert.equal(await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).count(),0);
+        await page.locator(".archiveChunk").last().scrollIntoViewIfNeeded();
         await rows(page,[...titles,...older.map(s=>s.title)]);
-        await page.getByText(/45 nyheder vist · 45 fund i hele arkivet/).waitFor();
-        assert.ok(archiveRequests.some(q => new URLSearchParams(q).get("offset")==="40"),"scroll must request next archive page");
-        console.log("PASS",name,"filters, archive count and scroll pagination, summary, links and reload");
+        console.log("PASS",name,"filters, automatic complete archive without scroll, lazy article rendering, summary, links and reload");
       } catch(error) {
         fs.mkdirSync("regression-artifacts",{recursive:true});
         await page.screenshot({path:"regression-artifacts/"+name+".png",fullPage:true}).catch(()=>{});

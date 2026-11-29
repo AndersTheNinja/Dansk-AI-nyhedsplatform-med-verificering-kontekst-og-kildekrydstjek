@@ -110,7 +110,7 @@ export function repairNewsStories(stories: Story[]): { stories: Story[]; repairs
 /** Suppress same-publisher duplicate versions after summary readiness.
  * Preserve independent coverage and avoid fuzzy matching across publication windows.
  */
-export function deduplicatePublisherHeadlines<T extends Story>(stories: T[]): T[] {
+export function createPublisherHeadlineDeduplicator(): (story: Story) => boolean {
   const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase("da-DK").replace(/\s+/g, " ").trim();
   const stop = new Set("artiklen nyheden skribenten teksten klumme beskriver kritiserer ifølge handler medier mediet dagens denne dette deres bliver været være også ikke eller mens hvor hvordan efter under over som der det den til for med fra ved har om og på af en et at i er".split(" "));
   const tokens = (value: string) => new Set((normalize(value).match(/[\p{L}\p{N}]+/gu) || []).filter(word => word.length >= 4 && !stop.has(word)));
@@ -123,8 +123,9 @@ export function deduplicatePublisherHeadlines<T extends Story>(stories: T[]): T[
       return url.hostname.replace(/^www\./i, "").toLowerCase() + url.pathname.replace(/\/$/, "");
     } catch { return ""; }
   };
-  const seen = new Map<string, { title: string; time: number; url: string; titleWords: Set<string>; texts: Set<string>[] }[]>();
-  return stories.filter(story => {
+  type PublisherEntry = { title: string; time: number; url: string; titleWords: Set<string>; texts: Set<string>[] };
+  const seen = new Map<string, { urls: Set<string>; hours: Map<number, PublisherEntry[]> }>();
+  return (story: Story) => {
     if (isIceHockeyNews(story.title, story.summary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.aiSummary)) return false;
     const publisher = normalize(canonicalMediaName(story.sources?.[0]?.label || story.sourceLabel || "", story.sources?.[0]?.url));
     const title = normalize(story.title || "");
@@ -133,10 +134,11 @@ export function deduplicatePublisherHeadlines<T extends Story>(stories: T[]): T[
     const url = urlKey(story);
     const titleWords = tokens(title);
     const texts = [story.summary || "", story.aiSummary || ""].map(tokens).filter(words => words.size >= 8);
-    const previous = seen.get(publisher) || [];
+    const state = seen.get(publisher) || { urls: new Set<string>(), hours: new Map<number, PublisherEntry[]>() };
+    if (url && state.urls.has(url)) return false;
+    const hour = Math.floor(time / 3600_000);
+    const previous = Number.isFinite(time) ? [hour - 1, hour, hour + 1].flatMap(key => state.hours.get(key) || []) : [];
     const duplicate = previous.some(item => {
-      if (url && item.url === url) return true;
-      if (!Number.isFinite(time) || !Number.isFinite(item.time)) return false;
       // Strict display rule: one story per canonical publisher and absolute minute.
       // Keep the first eligible version; do not delete the stored original.
       if (Math.floor(time / 60_000) === Math.floor(item.time / 60_000)) return true;
@@ -155,17 +157,25 @@ export function deduplicatePublisherHeadlines<T extends Story>(stories: T[]): T[
       }));
     });
     if (duplicate) return false;
-    previous.push({ title, time, url, titleWords, texts });
-    seen.set(publisher, previous);
+    if (url) state.urls.add(url);
+    if (Number.isFinite(time)) {
+      const entries = state.hours.get(hour) || [];
+      entries.push({ title, time, url, titleWords, texts });
+      state.hours.set(hour, entries);
+    }
+    seen.set(publisher, state);
     return true;
-  });
+  };
+}
+export function deduplicatePublisherHeadlines<T extends Story>(stories: T[]): T[] {
+  return stories.filter(createPublisherHeadlineDeduplicator());
 }
 
 /** Display one version of the same event across media, without deleting originals.
  * Require matching headline or substantial editorial overlap; a shared person alone is not enough.
  * Bucket by publication date to keep large archives efficient.
  */
-export function deduplicateNewsStories<T extends Story>(stories: T[]): T[] {
+export function createNewsDeduplicator(): (story: Story) => boolean {
   const stop = new Set("artiklen nyheden teksten skriver ifølge fortæller handler siger deres denne dette bliver været være også ikke eller mens hvor hvordan efter under over som der det den til for med fra ved har om og på af en et at i er".split(" "));
   const normal = (s: string) => s.normalize("NFKC").toLocaleLowerCase("da-DK").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const words = (s: string) => new Set(normal(s).split(" ").filter(w => w.length >= 4 && !stop.has(w)));
@@ -175,7 +185,9 @@ export function deduplicateNewsStories<T extends Story>(stories: T[]): T[] {
   };
   type Entry = { publisher: string; time: number; primaryUrl: string; alternateUrls: Set<string>; title: string; headline: Set<string>; texts: Set<string>[] };
   const days = new Map<number, Entry[]>();
-  return deduplicatePublisherHeadlines(stories).filter(story => {
+  const publisherAccepted = createPublisherHeadlineDeduplicator();
+  return (story: Story) => {
+    if (!publisherAccepted(story)) return false;
     const time = Date.parse(story.publishedAt || "");
     if (!Number.isFinite(time)) return true;
     const day = Math.floor(time / 86400000);
@@ -204,5 +216,8 @@ export function deduplicateNewsStories<T extends Story>(stories: T[]): T[] {
     bucket.push({ publisher, time, primaryUrl, alternateUrls, title, headline, texts });
     days.set(day, bucket);
     return true;
-  });
+  };
+}
+export function deduplicateNewsStories<T extends Story>(stories: T[]): T[] {
+  return stories.filter(createNewsDeduplicator());
 }
