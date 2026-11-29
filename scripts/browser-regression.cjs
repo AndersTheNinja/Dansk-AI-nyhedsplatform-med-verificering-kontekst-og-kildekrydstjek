@@ -7,7 +7,7 @@ const summary = Array.from({length: 20}, (_, i) => "Prøveord" + i + " er en sæ
 const story = (id, category, sourceLabel, host, title, minute, extra = {}) => ({
   id, category, sourceLabel, title, published: "I dag",
   publishedAt: "2026-11-27T12:" + minute + ":00Z", publishedDate: "13:" + minute + " · 27. nov.",
-  summary, aiSummary: summary, why: "Test", verification: "confirmed", verificationText: "Test",
+  summary: summary.replaceAll("Prøveord", id+"ord"), aiSummary: summary.replaceAll("Prøveord", id+"ord"), why: "Test", verification: "confirmed", verificationText: "Test",
   neutrality: {wording:100,wordingNote:"",wordingExamples:[],sources:100,sourcesNote:"",sourcesExamples:[]},
   sources: [{label: sourceLabel, url: "https://" + host + "/nyheder/" + id}], ...extra
 });
