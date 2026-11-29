@@ -8,7 +8,7 @@ import { isGenericArticleImage } from "@/lib/article-image-quality";
 import { MobileMediaStats, useMediaStats } from "@/components/news-stats";
 import { AiSummaryPreview, SUMMARY_PREVIEW_WORDS } from "@/components/ai-summary-preview";
 import { canonicalMediaName } from "@/lib/media-publishers";
-import { deduplicateNewsStories } from "@/lib/news-quality";
+import { createNewsDeduplicator, deduplicateNewsStories } from "@/lib/news-quality";
 import { loadCompleteArchive, archivePause } from "@/lib/archive-pagination";
 
 const categoryLabel: Record<string,string> = {
@@ -572,6 +572,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
   const [archiveMode, setArchiveMode] = useState(true);
   const [archive, setArchive] = useState<ArchivePage | null>(null);
   const [archiveRequest, setArchiveRequest] = useState<ArchiveRequest | null>(null);
+  const archiveDedup = useRef<{ key: string; accept: (story: Story) => boolean } | null>(null);
   const { media: archiveMediaStats } = useMediaStats();
   const archiveQuery = archiveMode ? new URLSearchParams([
     ...[...categoriesSelected].sort().map(topic => ["topic", topic]),
@@ -582,6 +583,10 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     if (archiveQuery === null) return;
     const controller = new AbortController();
     const request = archiveRequest?.key === archiveQuery ? archiveRequest : { key: archiveQuery, offset: 0, attempt: 0, asOf: undefined };
+    if (request.offset === 0 || archiveDedup.current?.key !== request.key) {
+      archiveDedup.current = { key: request.key, accept: createNewsDeduplicator() };
+    }
+    const accept = archiveDedup.current.accept;
     setArchive(current => request.offset > 0 && current?.key === archiveQuery
       ? { ...current, loading: true, error: false }
       : { key: archiveQuery, stories: [], asOf: "", totalMatches: null, nextOffset: null, loading: true, error: false });
@@ -609,10 +614,11 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       initialOffset: request.offset, initialAsOf: request.asOf, signal: controller.signal,
       read, pause: signal => archivePause(300, signal),
       onPage(data, offset) {
+        const unique = data.stories.filter(accept);
         setArchive(current => {
           const previous = offset > 0 && current?.key === request.key ? current.stories : [];
           const priorTotal = current?.key === request.key ? current.totalMatches : null;
-          return { key: request.key, stories: [...previous, ...data.stories], asOf: data.asOf,
+          return { key: request.key, stories: [...previous, ...unique], asOf: data.asOf,
             totalMatches: Number.isSafeInteger(data.totalMatches) && data.totalMatches! >= 0 ? data.totalMatches : priorTotal,
             nextOffset: data.nextOffset, loading: data.nextOffset !== null, error: false };
         });
@@ -718,8 +724,9 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
         if (!byUrl.has(key)) byUrl.set(key, story);
       }
     }
-    return deduplicateNewsStories([...byUrl.values()].sort((a, b) =>
-      storyTime(b.publishedAt) - storyTime(a.publishedAt) || b.id.localeCompare(a.id)));
+    const ordered = [...byUrl.values()].sort((a, b) =>
+      storyTime(b.publishedAt) - storyTime(a.publishedAt) || b.id.localeCompare(a.id));
+    return categoriesSelected.includes(andersTopic) ? deduplicateNewsStories(ordered) : ordered;
   }, [archivePage, initialStories, localVisible, categoriesSelected, mediaSelected, andersStories]);
 
   function startArchive() {
