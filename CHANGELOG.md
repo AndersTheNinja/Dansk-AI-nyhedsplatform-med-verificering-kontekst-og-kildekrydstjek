@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – arkivtæller og synlig indlæsning
+- Ejer rapporterede for få viste artikler; læst live browsertekst viste 39 indlæste arkivfund, mens kun 20 kort kunne vises inden scroll. Offentlig API på b092b1a testet: Berlingske 35, AI/Tech 31, kombination 40 og næste side 34 uden ID-overlap; offset 1000 gav 32. API returnerede flere sider korrekt.
+- UI-02/T01/T11: v2 RPC returnerer totalMatches før sidebegrænsning og før efterfølgende kvalitetskontrol; UI adskiller arkivfund fra faktisk viste kort. Hele den hentede portion vises, næste side har synlig knap og scroll-observer. v1 fallback bevarer paginering ved manglende v2.
+- Produktionsdatabase: v2 migration og scoped read smoke-test gennemført. Alle 18.041 fund, Berlingske 4.568, AI/Tech 2.195, kombination 137; samme total ved offset 1000. Tal kan ændres og er ikke antal unikke synlige kort.
+- Ny SQL regressionstest tests/archive-total-smoke.sql; web-build og fysisk kliktest af v2 endnu ikke verificeret ved dokumentation.
+
 ## 2026-11-29 – hele arkivet i filtreringen
 - Ejer godkender hele arkivet som søgegrundlag. UI-02/FEED-02, T01/T11: parameteriseret PostgreSQL RPC filtrerer på emner og medier før paginering, 40 artikler + lookahead; ingen 500-grænse eller 7-dages grænse. Forsiden forbliver hurtigt livefeed, klik på filtre søger arkivet; scroll henter næste side. Genbrug gemte AI-resuméer, ellers markerede arkivlinks; dublet- og ishockeykontrol bevares, tydelige sponsormarkører frasorteres.
 - Berlingske havde ingen rækker med den eksisterende AI-kategori i første kombinationstest. Tilføjet eksplicit AI/tech-tekstmatch ved arkivsøgning uden at omskrive historiske kategorier. Databasetest via engangsmigration på Railway bestået: 137 Berlingske-kandidater med AI/tech-ord, 41 rå rækker (40+lookahead) for Berlingske, AI/Tech, begge kombineret samt offset 1000; korrekt OR/AND-valg på kombination af Berlingske/DR verificeret. Ingen rådata ændret.
