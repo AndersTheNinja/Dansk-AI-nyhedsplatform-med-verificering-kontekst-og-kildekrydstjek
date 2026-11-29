@@ -651,6 +651,8 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
     <section id="feed">
       <div className="filterBar">
         <button
+          type="button"
+          aria-pressed={categoriesSelected.length === 0}
           className={`filterTab ${categoriesSelected.length === 0 ? "active" : ""}`}
           onClick={() => setCategoriesSelected([])}
         >
@@ -659,6 +661,7 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
         {categories.map((item) => (
           <button
             key={item}
+            type="button"
             data-category={item}
             className={`filterTab ${categoriesSelected.includes(item) ? "active" : ""}`}
             onClick={() => toggleCategory(item)}
@@ -668,6 +671,7 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
           </button>
         ))}
         <button
+          type="button"
           className={`filterTab ${categoriesSelected.includes(andersTopic) ? "active" : ""}`}
           onClick={() => toggleCategory(andersTopic)}
           aria-pressed={categoriesSelected.includes(andersTopic)}
@@ -680,6 +684,8 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
       <div className="mediaFilter" aria-label="Filtrer efter medie">
         <span className="mediaFilterItem">
           <button
+            type="button"
+            aria-pressed={mediaSelected.length === 0}
             className={`mediaLink mediaAllLink ${mediaSelected.length === 0 ? "active" : ""}`}
             onClick={() => setMediaSelected([])}
           >
@@ -689,6 +695,7 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
         {mediaOptions.map((item) => (
           <span key={item} className="mediaFilterItem">
             <button
+              type="button"
               className={`mediaLink ${mediaSelected.includes(item) ? "active" : ""}`}
               onClick={() => toggleMedia(item)}
               aria-pressed={mediaSelected.includes(item)}
@@ -709,6 +716,12 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
 
       {categoriesSelected.includes(andersTopic) && andersStatus === "loading" && <p role="status">Henter Anders W.-arkivet…</p>}
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
+      {(categoriesSelected.length > 0 || mediaSelected.length > 0) && (
+        <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
+          <span role="status" aria-live="polite">{visible.length === 0 ? "Ingen nyheder matcher de valgte filtre i de indlæste nyheder." : `${visible.length} nyheder matcher dine valg.`}</span>
+          <button type="button" className="filterTab" onClick={() => { setCategoriesSelected([]); setMediaSelected([]); setVisibleCount(20); }}>Nulstil alle filtre</button>
+        </div>
+      )}
       <div className="storyList">
         {visible.slice(0, visibleCount).map((story) => (
           <StoryCard key={story.id} story={story} />
