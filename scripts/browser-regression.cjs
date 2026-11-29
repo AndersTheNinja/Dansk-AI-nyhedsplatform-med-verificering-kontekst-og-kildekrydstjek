@@ -54,6 +54,8 @@ async function pressed(button, value) {
       page.setDefaultTimeout(15000);
       try {
         let paged = false;
+        let releaseSecondPage;
+        let secondPageGate;
         const archiveRequests = [];
         await page.route("**/*", async route => {
           const url = new URL(route.request().url());
@@ -61,6 +63,7 @@ async function pressed(button, value) {
           if (!url.pathname.startsWith("/api/")) return route.continue();
           if (url.pathname === "/api/news/archive") {
             archiveRequests.push(url.searchParams.toString());
+            if (secondPageGate && Number(url.searchParams.get('offset')) === 40) await secondPageGate;
             return route.fulfill({json:archiveResponse(url.searchParams,paged)});
           }
           const payload = url.pathname === "/api/news" ? {stories,totalCount:15000,availableStories:stories.length}
@@ -141,10 +144,17 @@ async function pressed(button, value) {
           return p.getAll("topic").includes("AI/Tech") && p.getAll("media").includes("Berlingske");
         }), "combined filter must query archive");
         paged = true;
+        secondPageGate = new Promise(resolve => { releaseSecondPage = resolve; });
         const beforeArchive = archiveRequests.length;
         await page.reload({waitUntil:"domcontentloaded"});
+        const progress = page.getByRole('progressbar', {name:'Fremdrift for arkivindlæsning'});
+        await page.getByText('88 % · 40 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        assert.equal(await progress.getAttribute('value'),'88');
+        releaseSecondPage();
         // No scroll or button click: all pages must arrive automatically.
         await page.getByText(/45 nyheder indlæst · 45 fund i hele arkivet.*Hele søgeresultatet er indlæst/).waitFor();
+        await page.getByText('100 % · 45 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        assert.equal(await progress.getAttribute('value'),'100');
         assert.ok(archiveRequests.slice(beforeArchive).some(q => new URLSearchParams(q).get("offset")==="40"),"automatic loading must request next archive page");
         assert.equal(await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).count(),0);
         await page.locator(".archiveChunk").last().scrollIntoViewIfNeeded();
