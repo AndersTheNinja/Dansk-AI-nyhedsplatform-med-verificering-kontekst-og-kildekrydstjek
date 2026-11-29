@@ -3,6 +3,7 @@ import { databaseRpc } from "@/lib/database-rpc";
 import { getSummaryStates, onlyCompletedStories } from "@/lib/ready-summaries";
 import { deduplicateNewsStories, isIceHockeyNews } from "@/lib/news-quality";
 import type { Story } from "@/lib/stories";
+import { archivePageKey, archiveSnapshotTime, ArchivePageCache, ArchiveReadGate, collectArchivePages } from "@/lib/archive-speed";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 40;
@@ -10,13 +11,17 @@ const TOPICS = new Set(["AI/Tech", "Erhverv", "Danmark", "Aarhus", "ANDERS W."])
 const MEDIA = new Set(["Altinget", "Berlingske", "Børsen", "Computerworld", "DR", "Ingeniøren", "Journalisten",
   "MigogAarhus", "Politiken", "Stiften.dk", "TechSavvy", "TV2.dk", "Version2", "Y.dk", "Jyllands-Posten"]);
 const NO_CACHE = { "Cache-Control": "no-store" };
+const pageCache = new ArchivePageCache();
+const readGate = new ArchiveReadGate(2);
+const timeFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", hour: "2-digit", minute: "2-digit" });
+const dateFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", day: "numeric", month: "short", year: "numeric" });
 
 function publishedDate(date?: string) {
   if (!date) return undefined;
   const d = new Date(date);
   if (!Number.isFinite(d.getTime())) return undefined;
-  const time = d.toLocaleTimeString("da-DK", { timeZone: "Europe/Copenhagen", hour: "2-digit", minute: "2-digit" });
-  const day = d.toLocaleDateString("da-DK", { timeZone: "Europe/Copenhagen", day: "numeric", month: "short", year: "numeric" });
+  const time = timeFormatter.format(d);
+  const day = dateFormatter.format(d);
   return time + " · " + day;
 }
 
@@ -52,14 +57,17 @@ export async function GET(req: NextRequest) {
   const offset = Number(params.get("offset") || "0");
   const suppliedAsOf = params.get("asOf");
   const now = Date.now();
-  const asOfTime = suppliedAsOf ? Date.parse(suppliedAsOf) : now;
+  const asOfTime = suppliedAsOf ? Date.parse(suppliedAsOf) : archiveSnapshotTime(now);
   if (topics.length > TOPICS.size || media.length > MEDIA.size || topics.some(t => !TOPICS.has(t)) ||
       media.some(m => !MEDIA.has(m)) || !Number.isInteger(offset) || offset < 0 || offset > 2147483600 ||
       !Number.isFinite(asOfTime) || asOfTime > now + 3600000) {
     return NextResponse.json({ error: "Ugyldigt arkivfilter." }, { status: 400, headers: NO_CACHE });
   }
   const asOf = new Date(asOfTime).toISOString();
+  const requestedBatch = Number(params.get("batch") || "1");
+  const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
   try {
+    const cached = await pageCache.read(archivePageKey(topics, media, asOf, offset, batch), async () => {
     const request = {
       method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
@@ -68,51 +76,43 @@ export async function GET(req: NextRequest) {
     let rows: unknown;
     let totalMatches: number | null = null;
     try {
-      const result = await databaseRpc("oeldk_filtered_archive_v2", request);
+      const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v2", request));
       if (!result.ok) throw new Error("Archive count unavailable");
       const data = await result.json();
       if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) throw new Error("Invalid archive count");
       rows = data.rows;
       totalMatches = data.totalMatches;
     } catch {
-      const result = await databaseRpc("oeldk_filtered_archive_v1", request);
+      const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", request));
       if (!result.ok) throw new Error("Archive RPC unavailable");
       rows = await result.json();
     }
     if (!Array.isArray(rows)) throw new Error("Invalid archive result");
-    // Preserve the public 40-row page contract by default. Automatic prefetch
-    // can combine up to five existing, bounded database reads in one request.
-    const requestedBatch = Number(params.get("batch") || "1");
-    const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
-    const collected = rows.slice(0, PAGE_SIZE);
-    let scanned = collected.length;
-    let hasMore = rows.length > PAGE_SIZE;
-    for (let page = 1; page < batch && hasMore; page++) {
-      if (req.signal.aborted) throw new Error("Archive request cancelled");
-      const response = await databaseRpc("oeldk_filtered_archive_v1", {
-        ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset + scanned, p_as_of: asOf }),
+    const { collected, scanned, hasMore } = await collectArchivePages(rows, offset, batch, async nextOffset => {
+      const response = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v1", {
+        ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: nextOffset, p_as_of: asOf }),
         signal: AbortSignal.timeout(10000)
-      });
+      }));
       if (!response.ok) throw new Error("Archive background page unavailable");
       const nextRows: unknown = await response.json();
       if (!Array.isArray(nextRows)) throw new Error("Invalid archive background page");
-      const portion = nextRows.slice(0, PAGE_SIZE);
-      collected.push(...portion);
-      scanned += portion.length;
-      hasMore = nextRows.length > PAGE_SIZE;
-    }
+      return nextRows;
+    }, PAGE_SIZE);
     const candidates = collected.map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
     let ready = new Map<string, Story>();
+    let summaryLookupOk = true;
     try {
       ready = new Map(onlyCompletedStories(candidates, await getSummaryStates(candidates)).map(s => [s.id, s]));
-    } catch (error) { console.warn("Archive summary lookup unavailable", String(error)); }
+    } catch (error) { summaryLookupOk = false; console.warn("Archive summary lookup unavailable", String(error)); }
     const qualityInput = candidates.map(story => ready.get(story.id) || { ...story, archiveOnly: true });
     const stories = deduplicateNewsStories(qualityInput).map(story => {
       if (story.archiveOnly) return { ...story, summary: "", aiSummary: undefined };
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return NextResponse.json({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null }, { headers: NO_CACHE });
+    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null }), cacheable: summaryLookupOk && totalMatches !== null };
+    });
+    return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS" } });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });
