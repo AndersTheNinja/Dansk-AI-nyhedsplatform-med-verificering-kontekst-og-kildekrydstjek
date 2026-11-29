@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – kombinerede emne- og mediefiltre
+- Ejer præciserer at flere medier og emner stadig skal kunne kombineres. UI-02/T01: OR inden for grupper, AND mellem grupper; eksisterende logik bevaret.
+- Udvælgelse reserverer plads til tilgængelige medie/emne-par, og visning skelner foreløbigt feed fra tomme resultater. Tidligere status/nulstillingsrettelse: 6028caa9.
+- Tilføjet regressionstest for medie/emne-dækning. Automatisk test, build og fysisk kliktest ikke verificeret på tidspunktet for denne dokumentation. Feedgrænse og krav om færdige AI-resuméer bevares; arkivbaseret filtrering er ikke implementeret her.
+- Kodecommits: ccc70771, 22ca0538, 769810ee.
+
 ## 2026-11-29 – projekthukommelse
 - Ejer har godkendt central dokumentation: AGENTS.md, REQUIREMENTS.md, REGRESSION_TESTS.md og denne changelog. Ingen ændring af applikationskode tilsigtet. Tests af appen er ikke kørt som led i dokumentationsoprettelsen.
 - Åben fejl: menuknapper virker ikke ifølge ejers melding; endnu ikke verificeret rettet. Krav UI-02, test T01.
