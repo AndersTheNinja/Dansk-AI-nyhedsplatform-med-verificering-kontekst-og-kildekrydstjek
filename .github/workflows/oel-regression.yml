@@ -31,7 +31,7 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
   browser:
     name: Desktop and mobile interaction regressions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
