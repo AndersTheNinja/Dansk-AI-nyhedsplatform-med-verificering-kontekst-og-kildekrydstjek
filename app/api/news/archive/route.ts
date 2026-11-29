@@ -80,7 +80,28 @@ export async function GET(req: NextRequest) {
       rows = await result.json();
     }
     if (!Array.isArray(rows)) throw new Error("Invalid archive result");
-    const candidates = rows.slice(0, PAGE_SIZE).map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
+    // Preserve the public 40-row page contract by default. Automatic prefetch
+    // can combine up to five existing, bounded database reads in one request.
+    const requestedBatch = Number(params.get("batch") || "1");
+    const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
+    const collected = rows.slice(0, PAGE_SIZE);
+    let scanned = collected.length;
+    let hasMore = rows.length > PAGE_SIZE;
+    for (let page = 1; page < batch && hasMore; page++) {
+      if (req.signal.aborted) throw new Error("Archive request cancelled");
+      const response = await databaseRpc("oeldk_filtered_archive_v1", {
+        ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset + scanned, p_as_of: asOf }),
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Archive background page unavailable");
+      const nextRows: unknown = await response.json();
+      if (!Array.isArray(nextRows)) throw new Error("Invalid archive background page");
+      const portion = nextRows.slice(0, PAGE_SIZE);
+      collected.push(...portion);
+      scanned += portion.length;
+      hasMore = nextRows.length > PAGE_SIZE;
+    }
+    const candidates = collected.map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
     let ready = new Map<string, Story>();
     try {
       ready = new Map(onlyCompletedStories(candidates, await getSummaryStates(candidates)).map(s => [s.id, s]));
@@ -91,7 +112,7 @@ export async function GET(req: NextRequest) {
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return NextResponse.json({ stories, asOf, totalMatches, nextOffset: rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null }, { headers: NO_CACHE });
+    return NextResponse.json({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null }, { headers: NO_CACHE });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });
