@@ -631,6 +631,17 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
   }, [archiveQuery, archiveRequest]);
 
   const archivePage = archive?.key === archiveQuery ? archive : null;
+  // Count raw matching rows traversed, not the smaller number of cards after
+  // editorial and duplicate filtering. Only a terminal cursor means complete.
+  const archiveTotal = archivePage?.totalMatches ?? null;
+  const archiveProcessed = archivePage?.asOf
+    ? archivePage.nextOffset ?? archiveTotal
+    : 0;
+  const archiveComplete = Boolean(archivePage?.asOf && !archivePage.error && archivePage.nextOffset === null);
+  const archivePercent = archiveComplete ? 100
+    : archiveTotal !== null && archiveTotal > 0 && archiveProcessed !== null
+      ? Math.min(99, Math.floor(100 * archiveProcessed / archiveTotal)) : null;
+
   function loadNextArchivePage() {
     if (archiveQuery === null || !archivePage || archivePage.loading || !archivePage.error) return;
     setArchiveRequest(current => ({ key: archiveQuery, offset: archivePage.nextOffset ?? 0,
@@ -847,6 +858,18 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
           <span role="status" aria-live="polite">{archivePage?.error ? "Arkivet kunne ikke hentes. Viser tilgængelige nyheder." : !archivePage || !archivePage.asOf ? "Søger i hele nyhedsarkivet…" : visible.length === 0 && archivePage.nextOffset === null ? "Ingen nyheder matcher dine valg i arkivet." : `${visible.length.toLocaleString("da-DK")} nyheder indlæst${archivePage.totalMatches !== null ? ` · ${archivePage.totalMatches.toLocaleString("da-DK")} fund i hele arkivet før kvalitets- og dubletkontrol` : " fra arkivet"}${archivePage.nextOffset !== null ? " · Indlæser automatisk resten…" : " · Hele søgeresultatet er indlæst"}.`}</span>
           <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
+          <div className="archiveProgress" style={{ flexBasis: "100%", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, color: "#66757b" }}>
+            <progress aria-label="Fremdrift for arkivindlæsning"
+              max={100} value={archivePercent ?? undefined}
+              style={{ width: 100, height: 6, accentColor: "#247a75" }} />
+            <span className="archiveProgressText">
+              {archivePage?.error ? "Indlæsning afbrudt · " : ""}
+              {archivePercent !== null ? `${archivePercent} %` : "Søger…"}
+              {archiveTotal !== null && archiveProcessed !== null
+                ? ` · ${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} arkivfund gennemgået`
+                : ""}
+            </span>
+          </div>
         </div>
       )}
       <div className="storyList">

@@ -2,6 +2,10 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – kompakt fremdrift ved arkivsøgning
+- UI-02/T01: lille statuslinje med procent og gennemgåede fund af den valgte søgnings total; beregnet fra serverens cursor, ikke antallet af deduplikerede kort. Ukendt total vises uden procent, fejl stopper fremdrift, terminal cursor giver 100 %. Ingen ny databaseforespørgsel.
+- Desktop/mobil-regression kontrollerer 40/45 (88 %) og 45/45 (100 %) uden scroll. CI og live endnu ikke verificeret ved dokumentation.
+
 ## 2026-11-29 – automatisk samlet arkivfeed (PR 63 efterfulgt af ny branch)
 - Ejer ønsker hele søgeresultatet automatisk uden scroll eller klik. Første 40 rå fund vises hurtigt; efterfølgende batches på op til 200, samme asOf, indtil nextOffset er null. Filterskift afbryder hentning; dubletkontrol og lazy rendering bevares.
 - Eksisterende v1/v2 database-RPC genbruges. Ny v3 migration blev ikke gennemført. Kode genanvendt på aktuel main efter mergekonflikt i PR 63; eksisterende CI-dokumentation og tests bevaret.
