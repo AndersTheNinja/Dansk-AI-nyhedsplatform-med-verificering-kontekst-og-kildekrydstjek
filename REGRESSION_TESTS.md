@@ -18,6 +18,7 @@ Oprettet 2026-11-29. Dette er en testplan, ikke en rapport om gennemførte tests
 | T12 | SOURCE-01/02 | Kildeinventar og unikke mediefiltre, Børsen/Altinget synlige, TV2 uden UI-støj, Berlingske fallback ved 403/429, JP RSS, TechSavvy billeder. Test også fejl fra én kilde. |
 | T13 | OPS-01/02 | Timeout eller begrænset database: seneste brugbare feed vises; collector og AI-forberedelse kan fortsætte uden at blokere brugerens side. Verificér faktisk Railway-miljø. |
 | T14 | OPS-03 | Build/lint og eksisterende tests; ingen eksponerede tokens eller databasehemmeligheder; beskyttede endpoints afviser uautoriseret adgang. |
+| T16 | OPS-04 | PostgreSQL 16 CI: `tests/migrations-integration.mjs` kontrollerer dry-run uden ledger, atomisk rollback, samtidighedslås, baseline-adoption, første installering, gentagelse uden ændring, checksumfejl og webrollens manglende ledgeradgang. Efter deployment: `npm run db:migrate:check`, API databaseMode og live cursor/total. |
 | T15 | DOC-01 | Dokumentation opdateret; changelog peger på ændring og tests; eventuelle afløste krav markeres. |
 
 ## Automatiske kørsler (29. november 2026)

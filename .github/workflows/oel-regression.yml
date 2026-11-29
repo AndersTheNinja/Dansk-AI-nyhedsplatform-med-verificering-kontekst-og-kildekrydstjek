@@ -88,6 +88,11 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
       - name: Compare native and legacy archive pages
         env:
           PGHOST: 127.0.0.1
@@ -99,5 +104,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/archive-db.sql
           psql -v ON_ERROR_STOP=1 -f scripts/railway/filtered-archive.sql
           psql -v ON_ERROR_STOP=1 -f scripts/railway/filtered-archive-v2.sql
-          psql -v ON_ERROR_STOP=1 -f scripts/railway/filtered-archive-v3.sql
+          node tests/migrations-integration.mjs
           psql -v ON_ERROR_STOP=1 -f tests/archive-native-smoke.sql

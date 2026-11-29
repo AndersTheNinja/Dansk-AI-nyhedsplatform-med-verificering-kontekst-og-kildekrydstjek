@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "check": "tsc --noEmit",
+    "db:migrate": "node scripts/railway/migrate.mjs",
+    "db:migrate:check": "node scripts/railway/migrate.mjs --check",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {

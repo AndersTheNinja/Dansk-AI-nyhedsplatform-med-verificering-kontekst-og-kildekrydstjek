@@ -20,3 +20,6 @@ GitHub er projektets primære, versionsstyrede hukommelse; chatbeskeder er ikke 
 
 ## Automatiske regressionstests
 - Kør `npm test`, `npm run check` og relevante browserregressioner. Se GitHub Actions-jobbene Unit regressions and typecheck og Desktop and mobile interaction regressions før merge; ved rødt eller ukendt resultat skal årsagen dokumenteres, og almindelige kodeændringer må ikke flettes som godkendte. Tilføj testcases til eksisterende tests eller `scripts/browser-regression.cjs` og opdater dækningsoversigten. Den daglige kørsel bruger simulerede data og erstatter ikke live-kontrol. Teknisk branch protection er separat.
+
+## Databasemigreringer
+- Følg `scripts/railway/MIGRATIONS.md`. Append nye, særskilt testede migrationer; ændr ikke allerede registrerede SQL-filer. Brug kun godkendt migrationsrolle med eksplicit credential og kontroller ledger, rollback og produktionens faktiske version. CI benytter isoleret fixture.
