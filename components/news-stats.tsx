@@ -55,6 +55,8 @@ export function MediaStatsProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function useMediaStats() { return useContext(MediaStatsContext); }
+
 function MediaStatsTable() {
   const { media, failed } = useContext(MediaStatsContext);
 

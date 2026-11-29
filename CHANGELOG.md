@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – hele arkivet i filtreringen
+- Ejer godkender hele arkivet som søgegrundlag. UI-02/FEED-02, T01/T11: parameteriseret PostgreSQL RPC filtrerer på emner og medier før paginering, 40 artikler + lookahead; ingen 500-grænse eller 7-dages grænse. Forsiden forbliver hurtigt livefeed, klik på filtre søger arkivet; scroll henter næste side. Genbrug gemte AI-resuméer, ellers markerede arkivlinks; dublet- og ishockeykontrol bevares, tydelige sponsormarkører frasorteres.
+- Berlingske havde ingen rækker med den eksisterende AI-kategori i første kombinationstest. Tilføjet eksplicit AI/tech-tekstmatch ved arkivsøgning uden at omskrive historiske kategorier. Databasetest via engangsmigration på Railway bestået: 137 Berlingske-kandidater med AI/tech-ord, 41 rå rækker (40+lookahead) for Berlingske, AI/Tech, begge kombineret samt offset 1000; korrekt OR/AND-valg på kombination af Berlingske/DR verificeret. Ingen rådata ændret.
+- Kode: scoped RPC, archive API og UI, SQL regressionstest. Databasefunktion installeret og læserolle verificeret; web-build og manuel browserkliktest endnu ikke kørt ved dokumentation.
+- SQL-regressionstest: tests/filtered-archive-smoke.sql. Engangsmigration afsluttet uden kørende instans. Den nye funktion installeres også af nyere worker-kode ved manglende funktion.
+
 ## 2026-11-29 – kombinerede emne- og mediefiltre
 - Ejer præciserer at flere medier og emner stadig skal kunne kombineres. UI-02/T01: OR inden for grupper, AND mellem grupper; eksisterende logik bevaret.
 - Udvælgelse reserverer plads til tilgængelige medie/emne-par, og visning skelner foreløbigt feed fra tomme resultater. Tidligere status/nulstillingsrettelse: 6028caa9.
