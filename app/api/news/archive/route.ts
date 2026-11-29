@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
     if (!result.ok) throw new Error("Archive RPC unavailable");
     const rows: unknown = await result.json();
     if (!Array.isArray(rows)) throw new Error("Invalid archive result");
-    const candidates = rows.slice(0, PAGE_SIZE).map(toStory).filter((s): s is Story => s !== null);
+    const candidates = rows.slice(0, PAGE_SIZE).map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
     let ready = new Map<string, Story>();
     try {
       ready = new Map(onlyCompletedStories(candidates, await getSummaryStates(candidates)).map(s => [s.id, s]));
