@@ -4,7 +4,7 @@ Oprettet 2026-11-29. Dette er en testplan, ikke en rapport om gennemførte tests
 
 | Test-ID | Krav | Scenarie og forventning |
 |---|---|---|
-| T01 | UI-02 | På desktop og mobil: klik/tap hver menuknap/kategori/kilde/person, bekræft valgets visuelle tilstand og at feedet matcher; nulstil filtre, brug tilbage, genindlæs. Ingen døde knapper. Test Berlingske alene, AI/Tech alene, begge sammen, flere medier + flere emner, nulstilling af én gruppe, samt valg før fuldt feed er hentet. Test hele arkivet: Berlingske + AI/Tech, flere medier og emner, artikler efter position 500/1000, 40 ad gangen, samlet arkivtal adskilt fra viste artikler, vis hele den hentede portion, næste side ved scroll eller klik, total uændret ved samme asOf på næste side (`tests/archive-total-smoke.sql`), hurtige skift uden gamle resultater, fejl/retry, korrekt dato og archiveOnly uden AI-resumé. SQL read-only: `tests/filtered-archive-smoke.sql`. Test roligere kombinationer i begrænset feed: `node --experimental-strip-types --test tests/combined-filter-coverage.test.mjs` (Node 22+). |
+| T01 | UI-02 | På desktop og mobil: klik/tap hver menuknap/kategori/kilde/person, bekræft valgets visuelle tilstand og at feedet matcher; nulstil filtre, brug tilbage, genindlæs. Ingen døde knapper. Test Berlingske alene, AI/Tech alene, begge sammen, flere medier + flere emner, nulstilling af én gruppe, samt valg før fuldt feed er hentet. Test hele arkivet: Berlingske + AI/Tech, flere medier og emner, artikler efter position 500/1000, 40 ad gangen, samlet arkivtal adskilt fra viste artikler, vis hele den hentede portion, automatisk indlæsning til sidste portion uden scroll eller klik; også tomme portionsresultater og >500 fund, stop ved filterskift, retry; tests/automatic-archive.test.mjs og scripts/browser-regression.cjs, total uændret ved samme asOf på næste side (`tests/archive-total-smoke.sql`), hurtige skift uden gamle resultater, fejl/retry, korrekt dato og archiveOnly uden AI-resumé. SQL read-only: `tests/filtered-archive-smoke.sql`. Test roligere kombinationer i begrænset feed: `node --experimental-strip-types --test tests/combined-filter-coverage.test.mjs` (Node 22+). |
 | T02 | UI-01, UI-04 | Bekræft kronologisk sortering, tid, kilde, overskrift, LÆS MERE, nyt vindue, betalingsmurindikator, kompakt layout, ingen RSS/WEB/læsetid. |
 | T03 | SUMMARY-01/02 | Langt resumé: omtrent 35 ord mobil, 65 desktop, klik/keyboard udfolder; komplet og faktuelt tekstgrundlag, ingen halvt afbrudte sætninger. |
 | T04 | SUMMARY-01/03 | Manglende eller fejlramt AI: ikke opfundet resumé; tydeligt markeret fallback eller skjult AI-tekst. Paywall: ingen omgåelse. |
@@ -25,14 +25,14 @@ GitHub Actions: `.github/workflows/oel-regression.yml`. Kører på PR mod main, 
 
 | ID | Automatisk dækning | Udestår |
 |---|---|---|
-| T01 | Browser: kategorier, medier, Anders W., kombinerede filtre (inkl. Berlingske/AI og flere medier/emner), tomt resultat, nulstilling, reload, aria-pressed og simuleret arkivsøgning og paginering | Alle øvrige browsere, historik/back-knap og live; Danmark skjules på mobil <=560px efter eksisterende design |
+| T01 | Browser: kategorier, medier, Anders W., kombinerede filtre (inkl. Berlingske/AI og flere medier/emner), tomt resultat, nulstilling, reload, aria-pressed og simuleret arkivsøgning og automatisk fuld indlæsning uden scroll | Alle øvrige browsere, historik/back-knap og live; Danmark skjules på mobil <=560px efter eksisterende design |
 | T02 | Browser: sortering af fixture og originalt link i nyt vindue | Betalingsmur, layout, metadata fuldt ud |
 | T03 | Browser: 35/65 ord, klik og tastaturudfoldning | Redaktionel faktakvalitet og komplette sætninger |
 | T04–05 | Eksisterende kvalitets- og indlæsningstests dækker dele | Fuld AI/foto-browserdækning |
 | T06–07 | Eksisterende news-quality.test.mjs | Live-data og rådata |
 | T08 | Ishockey i news-quality.test.mjs | Sponsoreret indhold og live |
 | T09 | anders-topic.test.mjs samt browserfixture for historisk personarkiv | Database/metadata ved RSS-refresh |
-| T10–12 | Browsertest af arkivpaginering og vist/total-tæller med simulerede data | Live-mængder, arkiv, kilder og databasetællere |
+| T10–12 | Browsertest af automatisk arkivpaginering og indlæst/total-tæller med simulerede data | Live-mængder, arkiv, kilder og databasetællere |
 | T13 | Eksisterende first-news-load.test.mjs (cache og mock af API) | Reelle Railway-fejl og collector |
 | T14 | npm ci, test, check, build | Sikkerhedsaudit/autorisation og lint separat |
 | T15 | Arbejdsregel i AGENTS.md | Teknisk blokering af manglende dokumentation |
