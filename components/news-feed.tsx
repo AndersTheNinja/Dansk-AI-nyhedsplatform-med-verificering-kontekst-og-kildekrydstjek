@@ -536,7 +536,7 @@ function StoryCard({ story }: { story: Story }) {
   );
 }
 
-export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
+export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError = false }: { initialStories: Story[]; fullFeedReady?: boolean; fullFeedError?: boolean }) {
   const [categoriesSelected, setCategoriesSelected] = useState<string[]>([]);
   const [mediaSelected, setMediaSelected] = useState<string[]>([]);
   const [visibleCount, setVisibleCount] = useState(20);
@@ -600,6 +600,7 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
             categoriesSelected.length === 0 ||
             categoriesSelected.includes(story.category) ||
             (categoriesSelected.includes(andersTopic) && isAndersWinnerskjoldStory(story));
+          // OR within each group, AND between topic and publisher groups.
           const matchesMedia = matchesMediaSelection(story, mediaSelected);
           return matchesCategory && matchesMedia;
         })
@@ -718,7 +719,7 @@ export function NewsFeed({ initialStories }: { initialStories: Story[] }) {
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
       {(categoriesSelected.length > 0 || mediaSelected.length > 0) && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
-          <span role="status" aria-live="polite">{visible.length === 0 ? "Ingen nyheder matcher de valgte filtre i de indlæste nyheder." : `${visible.length} nyheder matcher dine valg.`}</span>
+          <span role="status" aria-live="polite">{!fullFeedReady && visible.length === 0 ? (fullFeedError ? "Det fulde feed kunne ikke hentes. Prøver igen automatisk." : "Henter flere nyheder til dine valgte filtre…") : visible.length === 0 ? "Ingen nyheder matcher de valgte filtre i de indlæste nyheder." : `${visible.length} nyheder matcher dine valg.${!fullFeedReady ? " Flere nyheder indlæses." : ""}`}</span>
           <button type="button" className="filterTab" onClick={() => { setCategoriesSelected([]); setMediaSelected([]); setVisibleCount(20); }}>Nulstil alle filtre</button>
         </div>
       )}
