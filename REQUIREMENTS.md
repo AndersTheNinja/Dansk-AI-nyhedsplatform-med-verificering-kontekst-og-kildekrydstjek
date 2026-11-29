@@ -24,6 +24,7 @@ Oprettet 2026-11-29. Kilder: tilgængelige tidligere ejerbeskeder, projektets RE
 | OPS-01 | Railway er den nyere ønskede driftsplatform og PostgreSQL nyere databaseretning efter Vercel/Supabase. Bekræft faktisk miljø og forbindelser før ændring; bevar sikker databaseadgang. | Tidligere projektbeslutning + 1bf6dc31; live ikke verificeret |
 | OPS-02 | Planlagt nyhedsindsamling og AI-forberedelse uden at gøre besøgendes side langsom; seneste brugbare snapshot og graceful fallback ved timeout, rate limit og midlertidige databasefejl. | Kodehistorik 00dac36b, 07107030, 0e11214c, d45434b4 |
 | OPS-03 | Ingen hemmeligheder i Git; sikre API-ruter, rettigheder og databaseadgang. Dokumentér deploy og faktiske tests særskilt. | Oprindelig README + godkendt dokumentationsproces |
+| OPS-04 | Versionsstyrede, transaktionelle databasemigreringer med checksum, ledger, lås, særskilt autoriseret migrationsrolle, read-only status og isoleret CI. Ingen privilegieudvidelse af webrollen. Produktionsaktivering kræver verificeret adgang og særskilt deploy. | Ejerønske 29. nov. |
 | DOC-01 | Alle nye ændringer og krav registreres i CHANGELOG.md, REQUIREMENTS.md, AGENTS.md og REGRESSION_TESTS.md efter relevans. | Ejer godkendt 29. nov. |
 
 ## Ved konflikt og uafklaret status
