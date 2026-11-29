@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-29 – automatisk samlet arkivfeed
+- Ejer godkender at samtlige matchende nyheder hentes automatisk, uden scroll eller Vis flere-knap. UI-02/T01/T11: første 40 rå fund, derefter kontrollerede baggrundsbatches (op til fem eksisterende databaseportioner pr. HTTP-request); fast asOf, følg nextOffset til null, også ved tomme sider. Afbryd ved filterskift, retry med pause og behold seneste brugbare data. Ingen ny databasefunktion nødvendig.
+- Ét samlet kronologisk feed; kort længere nede monteres først nær viewport. Indlæst antal adskilles fra rå fund; inkrementel dubletkontrol bevarer tids- og URL-regler uden gentagen fuld historikscan.
+- Tidligere produktionsversion 2d1d7cf: faktisk desktop Chromium-scrolltest bestået, Børsen fra 39 til 505 kort efter 14 scrolls, 15 HTTP 200-svar, ingen JS-fejl. Den test er ikke bevis for den nye automatiske indlæsning.
+- Regressionstest tests/automatic-archive.test.mjs. Nyt web-build/live-test af automatisk indlæsning endnu ikke verificeret ved dokumentation. Databaseudvidelse blev ikke gennemført; eksisterende v1/v2 RPC genbruges.
+
 ## 2026-11-29 – arkivtæller og synlig indlæsning
 - Ejer rapporterede for få viste artikler; læst live browsertekst viste 39 indlæste arkivfund, mens kun 20 kort kunne vises inden scroll. Offentlig API på b092b1a testet: Berlingske 35, AI/Tech 31, kombination 40 og næste side 34 uden ID-overlap; offset 1000 gav 32. API returnerede flere sider korrekt.
 - UI-02/T01/T11: v2 RPC returnerer totalMatches før sidebegrænsning og før efterfølgende kvalitetskontrol; UI adskiller arkivfund fra faktisk viste kort. Hele den hentede portion vises, næste side har synlig knap og scroll-observer. v1 fallback bevarer paginering ved manglende v2.
