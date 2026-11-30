@@ -16,3 +16,7 @@ GitHub er kilde til godkendte ændringer; PostgreSQL registrerer installerede ve
 - Fejl i checksum eller rettigheder stopper processen; ret med en ny godkendt migration. Ved eksisterende funktioner (adopted) registreres baseline og rettigheder, ikke bevis for definitionens ægthed.
 - Regressionstests kører på lokal, isoleret PostgreSQL 16 fixture. GitHub Actions har ingen produktionsdatabaseadgang.
 - Produktion: denne opsætning er klargjort, men afventer autoriserede migrationsrettigheder og servicekonfiguration; den nye arkivfunktion er ikke aktiv live endnu.
+
+## Redaktionel klassifikation (004_archive_editorial_v4)
+- Ny arkivfunktion og to private, immutable hjælpefunktioner. Ingen ændringer til eksisterende SQL-filer eller artikelrækker. Verificér databaseMode=editorial, Berlingske+Erhverv, ingen quizzer, hele historikken og korrekte totals/cursors.
+- Kør `npm run db:editorial:audit` med særskilt autoriseret OEL_MIGRATION_DATABASE_URL (læseadgang til articles). Den rapporterer antal kontrollerede, ekskluderede og ændrede kategorier pr. domæne uden artikeltekst eller credential i logs. Audit er read-only; installér v4 via `npm run db:migrate` efter godkendelse. Ingen direkte webrolle- eller admincredential som fallback.
