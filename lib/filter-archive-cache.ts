@@ -2,7 +2,13 @@
  * result cannot prove that a narrower filter has no other matches. */
 export class FilterArchiveCache<T extends { stories: unknown[] }> {
   private entries = new Map<string, { value: T; expires: number }>();
-  constructor(private maxEntries = 12, private maxStories = 2400, private ttl = 120_000, private now = Date.now) {}
+  private maxEntries: number;
+  private maxStories: number;
+  private ttl: number;
+  private now: () => number;
+  constructor(maxEntries = 12, maxStories = 2400, ttl = 120_000, now = Date.now) {
+    this.maxEntries = maxEntries; this.maxStories = maxStories; this.ttl = ttl; this.now = now;
+  }
   peek(key: string): T | undefined {
     const entry = this.entries.get(key);
     return entry && entry.expires > this.now() ? entry.value : undefined;
