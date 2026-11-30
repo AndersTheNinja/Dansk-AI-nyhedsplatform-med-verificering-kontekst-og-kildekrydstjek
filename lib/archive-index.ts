@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { editorialCategory, isNonEditorial } from "./editorial-classification.ts";
 
 export type ArchiveRow = {
@@ -7,7 +8,10 @@ export type ArchiveRow = {
 };
 export type RawArchivePage = { rows: ArchiveRow[]; totalMatches?: number | null };
 export type ReadArchivePage = (topics: string[], offset: number, asOf: string, count: boolean) => Promise<RawArchivePage>;
-export type ArchiveIndex = { asOf: string; completedAt: number; rows: ArchiveRow[]; bytes: number };
+type IndexedRecord = { id: string; fingerprint: string; row: ArchiveRow | null; bytes: number };
+type IndexStats = { read: number; reclassified: number; reused: number; mode: "full" | "incremental" };
+export type ArchiveIndex = { asOf: string; completedAt: number; rows: ArchiveRow[]; bytes: number;
+  streams: IndexedRecord[][]; fullAt: number; auditOffset: number; stats: IndexStats };
 
 function compare(a: ArchiveRow,b: ArchiveRow) {
   const date = (x: ArchiveRow) => x.published_at ? Date.parse(x.published_at) : -Infinity;
@@ -32,50 +36,133 @@ function compact(row: ArchiveRow): ArchiveRow | null {
     source_method: row.source_method, mentions: row.mentions, person_match: row.person_match, anders_only: row.anders_only };
 }
 
-/** Build from the existing public read RPCs, never a direct table query or DDL.
- * A partial or inconsistent scan is never published as a complete index. */
+const streams = [[], ["ANDERS W."]];
+const fingerprint = (row: ArchiveRow) => createHash("sha256").update(JSON.stringify([
+  row.id,row.title,row.canonical_url,row.media,row.category,row.teaser,row.published_at,
+  row.source_method,row.mentions,row.person_match,row.anders_only
+])).digest("hex");
+class RefreshMismatch extends Error {}
+type BuildOptions = {
+  maxBytes?: number; maxRows?: number; deadlineMs?: number; pageSize?: number;
+  pause?: () => Promise<void>; now?: () => number; previous?: ArchiveIndex;
+  headRows?: number; maxHeadRows?: number; auditRows?: number; fullIntervalMs?: number;
+};
+
+/** Reuse classified objects by content hash. A recent prefix and rotating
+ * historical samples are refreshed between complete reconciliations. */
 export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
   maxBytes = 32 * 1024 * 1024, maxRows = 40000, deadlineMs = 360000,
   pageSize = 40, pause = () => new Promise<void>(resolve => setTimeout(resolve,50)),
-  now = Date.now
-} = {}): Promise<ArchiveIndex> {
-  const start = now(), rows = new Map<string,ArchiveRow>();
-  let bytes = 0;
-  for (const topics of [[],["ANDERS W."]]) {
-    const first = await read(topics,0,asOf,true);
-    if (!Number.isSafeInteger(first.totalMatches) || first.totalMatches! < 0 || first.totalMatches! > maxRows) throw new Error("Archive index count unavailable or exceeds memory policy");
-    const seen = new Set<string>();
-    let offset = 0, page = first;
-    for (;;) {
-      if (now()-start > deadlineMs) throw new Error("Archive index build exceeded deadline");
-      if (!Array.isArray(page.rows) || page.rows.length > pageSize+1) throw new Error("Invalid archive index page");
-      for (const raw of page.rows.slice(0,pageSize)) {
-        const key = String(raw?.id);
-        if (seen.has(key)) throw new Error("Archive changed while indexing");
-        seen.add(key);
-        // The separate person stream contributes only protected-by-filter rows;
-        // ordinary rows already came from the unrestricted legacy archive.
-        if (topics.length && !(raw.anders_only && raw.person_match)) continue;
-        const row = compact(raw);
-        if (!row) continue;
-        if (rows.has(key)) throw new Error("Unexpected overlapping archive streams");
-        bytes += Buffer.byteLength(JSON.stringify(row),"utf8");
-        if (bytes > maxBytes || rows.size >= maxRows) throw new Error("Archive index exceeds memory policy");
-        rows.set(key,row);
-      }
-      offset += Math.min(pageSize,page.rows.length);
-      if (page.rows.length <= pageSize) break;
-      if (offset >= first.totalMatches!) throw new Error("Archive index count changed");
-      await pause();
-      page = await read(topics,offset,asOf,false);
-    }
-    if (offset !== first.totalMatches!) throw new Error("Incomplete archive index");
-    // Detect common backfills/deletions during the multi-RPC scan.
-    const verify = await read(topics,0,asOf,true);
-    if (verify.totalMatches !== first.totalMatches ||
-      JSON.stringify(verify.rows.map(r=>r.id)) !== JSON.stringify(first.rows.map(r=>r.id))) throw new Error("Archive changed while indexing");
+  now = Date.now, previous, headRows = 160, maxHeadRows = 800, auditRows = 400,
+  fullIntervalMs = 6 * 60 * 60 * 1000
+}: BuildOptions = {}): Promise<ArchiveIndex> {
+  const start = now();
+  const stats: IndexStats = { read: 0, reclassified: 0, reused: 0, mode: "full" };
+  const oldMaps = streams.map((_,i)=>new Map(previous?.streams[i].map(r=>[r.id,r]) || []));
+  const record = (raw: ArchiveRow, stream: number): IndexedRecord => {
+    if (!raw || typeof raw.title !== "string" || typeof raw.canonical_url !== "string" ||
+        typeof raw.media !== "string" || (typeof raw.id !== "string" && typeof raw.id !== "number")) throw new Error("Invalid archive row");
+    const id = String(raw.id), hash = fingerprint(raw), old = oldMaps[stream].get(id);
+    if (old?.fingerprint === hash) { stats.reused++; return old; }
+    stats.reclassified++;
+    const row = stream && !(raw.anders_only && raw.person_match) ? null : compact(raw);
+    return { id, fingerprint: hash, row, bytes: Buffer.byteLength(JSON.stringify(row),"utf8") + 128 };
+  };
+  async function page(stream: number, offset: number, count: boolean) {
+    if (now()-start > deadlineMs) throw new Error("Archive index build exceeded deadline");
+    const result = await read(streams[stream],offset,asOf,count);
+    if (!Array.isArray(result.rows) || result.rows.length > pageSize+1) throw new Error("Invalid archive index page");
+    stats.read += result.rows.length;
+    if (count && (!Number.isSafeInteger(result.totalMatches) || result.totalMatches! < 0 || result.totalMatches! > maxRows))
+      throw new Error("Archive index count unavailable or exceeds memory policy");
+    return result;
   }
-  return {asOf,completedAt:now(),rows:[...rows.values()].sort(compare),bytes};
+  const sameHead = (a: RawArchivePage,b: RawArchivePage) =>
+    a.totalMatches===b.totalMatches && JSON.stringify(a.rows.map(fingerprint))===JSON.stringify(b.rows.map(fingerprint));
+  function validate(records: IndexedRecord[], total: number) {
+    if (records.length!==total) throw new RefreshMismatch("Incomplete archive index");
+    if (new Set(records.map(r=>r.id)).size!==records.length) throw new RefreshMismatch("Archive changed while indexing");
+    let bytes=0;
+    for (const r of records) { bytes+=r.bytes; if (bytes>maxBytes) throw new Error("Archive index exceeds memory policy"); }
+  }
+  async function full(stream: number): Promise<IndexedRecord[]> {
+    const first=await page(stream,0,true), result: IndexedRecord[]=[];
+    const seen = new Set<string>();
+    let current=first;
+    for (;;) {
+      for (const raw of current.rows.slice(0,pageSize)) {
+        const r=record(raw,stream);
+        if(seen.has(r.id)) throw new RefreshMismatch("Archive changed while indexing");
+        seen.add(r.id);result.push(r);
+      }
+      if(current.rows.length<=pageSize) break;
+      if(result.length>=first.totalMatches!) throw new RefreshMismatch("Archive index count changed");
+      await pause();current=await page(stream,result.length,false);
+    }
+    validate(result,first.totalMatches!);
+    if(!sameHead(first,await page(stream,0,true))) throw new RefreshMismatch("Archive changed while indexing");
+    return result;
+  }
+  async function refresh(old: IndexedRecord[]): Promise<{records:IndexedRecord[];auditOffset:number}> {
+    const first=await page(0,0,true), total=first.totalMatches!;
+    const oldPositions=new Map(old.map((r,i)=>[r.id,i]));
+    let current=first, prefix:IndexedRecord[]=[];
+    const minimum=Math.max(pageSize,headRows);
+    let joined=false;
+    for (;;) {
+      prefix.push(...current.rows.slice(0,pageSize).map(raw=>record(raw,0)));
+      if(current.rows.length<=pageSize) { joined=true;break; }
+      const last=prefix[prefix.length-1], pos=oldPositions.get(last.id);
+      // Only splice where the known suffix length agrees with the fresh count,
+      // and the next database ID exactly matches the old suffix boundary.
+      if(prefix.length>=minimum && pos!==undefined && old[pos+1]?.id===String(current.rows[pageSize].id) &&
+        prefix.length+old.length-pos-1===total) {
+        prefix=prefix.concat(old.slice(pos+1));joined=true;break;
+      }
+      if(prefix.length>=maxHeadRows || prefix.length>=total) break;
+      await pause();current=await page(0,prefix.length,false);
+    }
+    if(!joined) throw new RefreshMismatch("Recent prefix could not be reconciled");
+    validate(prefix,total);
+    // Rotate through historical pages, comparing the complete content of each
+    // row. Structural changes away from the head trigger a full reconciliation.
+    let audit=Math.max(minimum,previous?.auditOffset??minimum);
+    if(audit>=total) audit=minimum;
+    const stop=Math.min(total,audit+auditRows);
+    for(;audit<stop;audit+=pageSize) {
+      await pause();
+      const historical=await page(0,audit,false), expected=prefix.slice(audit,audit+pageSize+1);
+      if(historical.rows.length!==expected.length || historical.rows.some((r,i)=>String(r.id)!==expected[i].id))
+        throw new RefreshMismatch("Historical archive structure changed");
+      for(let i=0;i<Math.min(pageSize,historical.rows.length);i++) prefix[audit+i]=record(historical.rows[i],0);
+    }
+    if(!sameHead(first,await page(0,0,true))) throw new RefreshMismatch("Archive changed while indexing");
+    return {records:prefix,auditOffset:audit>=total?minimum:audit};
+  }
+
+  let ordinary:IndexedRecord[], auditOffset=headRows, fullAt=start;
+  if(previous && start-previous.fullAt<fullIntervalMs) {
+    try {
+      const refreshed=await refresh(previous.streams[0]);
+      ordinary=refreshed.records;auditOffset=refreshed.auditOffset;fullAt=previous.fullAt;stats.mode="incremental";
+    } catch(error) {
+      if(!(error instanceof RefreshMismatch)) throw error;
+      ordinary=await full(0);
+    }
+  } else ordinary=await full(0);
+  // Small separate person stream is always reconciled; unchanged rows reuse
+  // fingerprints, and person-only restrictions remain intact.
+  const person=await full(1), rows=new Map<string,ArchiveRow>();
+  let bytes=0;
+  for(const entry of [...ordinary,...person]) {
+    bytes+=entry.bytes;
+    if(bytes>maxBytes || rows.size>=maxRows) throw new Error("Archive index exceeds memory policy");
+    if(!entry.row) continue;
+    if(rows.has(entry.id)) throw new RefreshMismatch("Unexpected overlapping archive streams");
+    rows.set(entry.id,entry.row);
+  }
+  return {asOf,completedAt:now(),rows:[...rows.values()].sort(compare),bytes,
+    streams:[ordinary,person],fullAt,auditOffset,stats};
 }
 
 export function searchArchiveIndex(index: ArchiveIndex, topics: string[], media: string[], offset: number, limit: number) {
@@ -93,16 +180,17 @@ export class ArchiveIndexStore {
   private retryAfter = 0;
   current(now = Date.now()) {
     const latest = this.snapshots[0];
-    return latest && now-latest.completedAt <= 180000 ? latest : undefined;
+    return latest && now-latest.completedAt <= 15 * 60_000 ? latest : undefined;
   }
   get(asOf: string) { return this.snapshots.find(index=>index.asOf===asOf); }
   warm(read: ReadArchivePage, now = Date.now()) {
-    if (this.current(now) || this.building || now < this.retryAfter) return;
+    const previous = this.snapshots[0];
+    if ((previous && now-previous.completedAt < 180000) || this.building || now < this.retryAfter) return;
     // Distinguish this exact snapshot from the legacy 15-second bucket.
     const asOf = new Date(now % 15000 === 0 ? now-1 : now).toISOString();
-    this.building = buildArchiveIndex(read,asOf).then(index=>{
+    this.building = buildArchiveIndex(read,asOf,{previous}).then(index=>{
       this.snapshots = [index,...this.snapshots.filter(s=>s.asOf!==index.asOf)].slice(0,2);
-      console.info("Archive application index ready", { rows: index.rows.length, bytes: index.bytes, elapsedMs: Date.now()-now });
+      console.info("Archive application index ready", { rows: index.rows.length, bytes: index.bytes, elapsedMs: Date.now()-now, ...index.stats });
     }).catch(()=>{ this.retryAfter = Date.now()+120000; console.warn("Archive application index unavailable; using database fallback"); })
       .finally(()=>{ this.building=null; });
   }
