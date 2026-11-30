@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-30 – kategorisering og redaktionelle eksklusioner
+- CATEGORY-01/FILTER-01/T08/T17: ejer viste Berlingske+Erhverv (12 fund) med quizzer. RSS-standardkategori var ikke dækkende for blandede feeds; klassificér nu efter artikelens sektion, titel og uddrag, med eksisterende kategori som fallback. Samme regler for alle medier; ekskludér quizzer og præmiekonkurrencer, ikke ordinære historier om konkurrence.
+- TypeScript-regler i indsamling, gemte kandidater, oprydning og arkiv-API. Ny versionsstyret SQL v4 beregner effektiv kategori og eksklusion for alle arkivrækker før filtre, optælling og paginering; ingen rådata slettes eller overskrives. Legacy fallback markerer kategorisering som afventende ved emnefiltre.
+- Read-only audit af historiske kategorier pr. medie, 24 fixturecases i TypeScript og SQL, scoped webrolle og CI. Produktion kræver særskilt autoriseret OEL_MIGRATION_DATABASE_URL; ikke konfigureret ved ændringen. CI-resultater og live verifikation afventes.
+
 ## 2026-11-30 – øjeblikkelige filtre og arkiv efter behov
 - UI-02/T01/T11/T13: ejer oplever at hvert medievalg gennemlæser hele databasen; tidligere krav om automatisk fuld indlæsning uden scroll afløses af efterspørgselsstyret indlæsning. Bevar hele arkivet, OR/AND-filtre, tæller, fremdrift, kvalitets- og dubletkontrol og historiske links.
 - Vis straks lokalt match ved cachemiss; genbrug eksakt filterresultat i browser (120 s TTL, maks. 12 filtre/2.400 cachede kort; ingen persistent lagring). Første portion hentes i baggrunden; senere portioner ved fremadscroll nær slutningen eller Vis flere. Bevar snapshot og cursor, afbryd gamle opslag, retry, coalesce dobbelt trigger. Ingen database-/schemaændring.
