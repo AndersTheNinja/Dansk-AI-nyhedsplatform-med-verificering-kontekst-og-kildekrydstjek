@@ -1,3 +1,4 @@
+import { classifyEditorialStory, isNonEditorial } from "./editorial-classification.ts";
 import { politikenArticleId } from "./article-image-quality.ts";
 import type { Story } from "./stories";
 import { canonicalMediaName } from "./media-publishers.ts";
@@ -73,7 +74,9 @@ export function repairNewsStories(stories: Story[]): { stories: Story[]; repairs
    /(?:^|\s+)kunne ikke generere link\b/i,
    /(?:^|\s+)bliv abonnent for at læse videre\b/i
  ];
- for(const story of stories){
+ for(const rawStory of stories){
+   const story = classifyEditorialStory(rawStory);
+   if (!story) continue;
    if (isIceHockeyNews(story.title, story.summary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.aiSummary)) continue;
    const source=story.sources?.[0];
    let key="";
@@ -126,7 +129,7 @@ export function createPublisherHeadlineDeduplicator(): (story: Story) => boolean
   type PublisherEntry = { title: string; time: number; url: string; titleWords: Set<string>; texts: Set<string>[] };
   const seen = new Map<string, { urls: Set<string>; hours: Map<number, PublisherEntry[]> }>();
   return (story: Story) => {
-    if (isIceHockeyNews(story.title, story.summary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.aiSummary)) return false;
+    if (isNonEditorial(story.title, story.summary, story.sources?.[0]?.url) || isNonEditorial(story.title, story.aiSummary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.summary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.aiSummary)) return false;
     const publisher = normalize(canonicalMediaName(story.sources?.[0]?.label || story.sourceLabel || "", story.sources?.[0]?.url));
     const title = normalize(story.title || "");
     const time = story.publishedAt ? Date.parse(story.publishedAt) : NaN;
