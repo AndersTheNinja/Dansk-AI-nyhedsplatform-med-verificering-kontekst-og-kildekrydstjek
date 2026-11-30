@@ -878,20 +878,23 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
       {archiveMode && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
-          <span role="status" aria-live="polite">{archivePage?.error ? "Arkivet kunne ikke hentes. Viser tilgængelige nyheder." : !archivePage || !archivePage.asOf ? "Viser tilgængelige nyheder · søger i hele arkivet…" : visible.length === 0 && archivePage.nextOffset === null ? "Ingen nyheder matcher dine valg i arkivet." : `${visible.length.toLocaleString("da-DK")} nyheder indlæst${archivePage.totalMatches !== null ? ` · ${archivePage.totalMatches.toLocaleString("da-DK")} fund i hele arkivet før kvalitets- og dubletkontrol` : " fra arkivet"}${archivePage.nextOffset !== null ? " · Flere nyheder kan hentes nedenfor" : " · Hele søgeresultatet er indlæst"}.`}</span>
-          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
-          <div className="archiveProgress" style={{ flexBasis: "100%", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, color: "#66757b" }}>
-            <progress aria-label="Fremdrift for arkivindlæsning"
-              max={100} value={archivePercent ?? undefined}
-              style={{ width: 100, height: 6, accentColor: "#247a75" }} />
+          <div className="archiveProgress" role="status" aria-live="polite"
+            style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, color: "#66757b" }}>
+            <span>{archiveTotal === null ? "Søger…" : `${archiveTotal.toLocaleString("da-DK")} fundet.`}</span>
+            <progress aria-label="Fremdrift for arkivindlæsning" max={100} value={archivePercent ?? undefined}
+              style={{ width: 65, height: 6, accentColor: "#247a75" }} />
             <span className="archiveProgressText">
-              {archivePage?.error ? "Indlæsning afbrudt · " : ""}
-              {archivePercent !== null ? `${archivePercent} %` : "Søger…"}
+              {archivePercent !== null ? `${archivePercent}%.` : "–%."}
+              {" "}
               {archiveTotal !== null && archiveProcessed !== null
-                ? ` · ${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} arkivfund gennemgået`
-                : ""}
+                ? `${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} indlæst.`
+                : `${visible.length.toLocaleString("da-DK")} indlæst.`}
             </span>
+            {archivePage?.error && <span>Arkivet kunne ikke hentes. Prøv igen.</span>}
+            {!archivePage?.asOf && !archivePage?.error && <span>Viser tilgængelige nyheder.</span>}
+            {archiveTotal === 0 && <span>Ingen nyheder matcher dine valg i arkivet.</span>}
           </div>
+          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
         </div>
       )}
       <div className="storyList">
