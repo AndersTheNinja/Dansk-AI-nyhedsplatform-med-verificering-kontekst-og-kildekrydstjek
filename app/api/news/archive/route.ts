@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
   const requestedBatch = Number(params.get("batch") || "1");
   const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
   try {
-    const cached = await pageCache.read(archivePageKey(topics, media, asOf, offset, batch), async () => {
+    const cached = await pageCache.read((index ? "application:" : "database:") + archivePageKey(topics, media, asOf, offset, batch), async () => {
     const request = {
       method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
