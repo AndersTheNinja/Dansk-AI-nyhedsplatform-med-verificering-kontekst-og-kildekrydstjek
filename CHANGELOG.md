@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-11-30 – øjeblikkelige filtre og arkiv efter behov
+- UI-02/T01/T11/T13: ejer oplever at hvert medievalg gennemlæser hele databasen; tidligere krav om automatisk fuld indlæsning uden scroll afløses af efterspørgselsstyret indlæsning. Bevar hele arkivet, OR/AND-filtre, tæller, fremdrift, kvalitets- og dubletkontrol og historiske links.
+- Vis straks lokalt match ved cachemiss; genbrug eksakt filterresultat i browser (120 s TTL, maks. 12 filtre/2.400 cachede kort; ingen persistent lagring). Første portion hentes i baggrunden; senere portioner ved fremadscroll nær slutningen eller Vis flere. Bevar snapshot og cursor, afbryd gamle opslag, retry, coalesce dobbelt trigger. Ingen database-/schemaændring.
+- Nye cache-/cursor-tests og desktop/mobilbrowserregression for forsinket første arkivsvar, ingen automatisk dræning, paginering og cachegenbrug. CI og live afventes.
+
 ## 2026-11-29 – permanent migrationsproces
 - OPS-04/T16: eksplicit migrationskommando, SQL-manifest med SHA-256 og privat ledger, transaktion og advisory lock, read-only status. Adopter eksisterende v1/v2 uden definitionserstatning ved verificerede rettigheder; installer manglende v3. Adopterede definitioner er ikke verificeret identiske med Git.
 - Railway-runbook beskriver særskilt godkendt migrationsadgang og pre-deploy på autoriseret service; ingen produktionskonfiguration, worker eller data ændret. CI bruger lokal PostgreSQL fixture og ingen produktionsadgang.
