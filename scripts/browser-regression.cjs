@@ -38,7 +38,7 @@ function archiveResponse(params, paged) {
 async function rows(page, expected) {
   try { await page.waitForFunction(expected => {
     const status = document.querySelector(".filterFeedback [role=status]")?.textContent || "";
-    return !status.includes("Søger") && !status.includes("kunne ikke hentes") && JSON.stringify([...document.querySelectorAll(".storyList .storyRow h2")].map(e => e.textContent)) === JSON.stringify(expected);
+    return !status.toLowerCase().includes("søger") && !status.includes("kunne ikke hentes") && JSON.stringify([...document.querySelectorAll(".storyList .storyRow h2")].map(e => e.textContent)) === JSON.stringify(expected);
   }, expected, {timeout:10000}); } catch(error) { console.error("Rows expected:",expected,"actual:",await page.locator(".storyList .storyRow h2").allTextContents(),"status:",await page.locator(".filterFeedback").allTextContents()); throw error; }
 }
 async function pressed(button, value) {
@@ -54,8 +54,8 @@ async function pressed(button, value) {
       page.setDefaultTimeout(15000);
       try {
         let paged = false;
-        let releaseSecondPage;
-        let secondPageGate;
+        let releaseFirstPage;
+        let firstPageGate;
         const archiveRequests = [];
         await page.route("**/*", async route => {
           const url = new URL(route.request().url());
@@ -63,7 +63,7 @@ async function pressed(button, value) {
           if (!url.pathname.startsWith("/api/")) return route.continue();
           if (url.pathname === "/api/news/archive") {
             archiveRequests.push(url.searchParams.toString());
-            if (secondPageGate && Number(url.searchParams.get('offset')) === 40) await secondPageGate;
+            if (firstPageGate && url.searchParams.getAll("media").join() === "Berlingske" && !url.searchParams.has("topic")) await firstPageGate;
             return route.fulfill({json:archiveResponse(url.searchParams,paged)});
           }
           const payload = url.pathname === "/api/news" ? {stories,totalCount:15000,availableStories:stories.length}
@@ -95,7 +95,14 @@ async function pressed(button, value) {
         const mediaButton = label => media.filter({has:page.locator(name==="mobile"?".mediaLabelMobile":".mediaLabelDesktop",{hasText:new RegExp("^"+label.replace(".","\\.")+"$")})});
         for(const [label,expected] of mediaButtons) {
           const button = mediaButton(label);
+          if (label === "Berlingske") firstPageGate = new Promise(resolve => { releaseFirstPage = resolve; });
           await button.click();
+          if (label === "Berlingske") {
+            await page.getByText(/Viser tilgængelige nyheder/).waitFor();
+            await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll(".storyList .storyRow h2")].map(e=>e.textContent)) === JSON.stringify(expected), expected, {timeout:3000});
+            await pressed(button,true);
+            releaseFirstPage(); firstPageGate = undefined;
+          }
           await rows(page,expected);
           await pressed(button,true);
           await page.locator(".mediaFilter").getByRole("button",{name:"Alle medier",exact:true}).click();
@@ -144,22 +151,28 @@ async function pressed(button, value) {
           return p.getAll("topic").includes("AI/Tech") && p.getAll("media").includes("Berlingske");
         }), "combined filter must query archive");
         paged = true;
-        secondPageGate = new Promise(resolve => { releaseSecondPage = resolve; });
         const beforeArchive = archiveRequests.length;
         await page.reload({waitUntil:"domcontentloaded"});
         const progress = page.getByRole('progressbar', {name:'Fremdrift for arkivindlæsning'});
         await page.getByText('88 % · 40 af 45 arkivfund gennemgået', {exact:true}).waitFor();
         assert.equal(await progress.getAttribute('value'),'88');
-        releaseSecondPage();
-        // No scroll or button click: all pages must arrive automatically.
+        await page.waitForTimeout(850);
+        assert.ok(!archiveRequests.slice(beforeArchive).some(q => Number(new URLSearchParams(q).get("offset")) > 0),"idle visitor must not fetch later pages");
+        await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).click();
         await page.getByText(/45 nyheder indlæst · 45 fund i hele arkivet.*Hele søgeresultatet er indlæst/).waitFor();
         await page.getByText('100 % · 45 af 45 arkivfund gennemgået', {exact:true}).waitFor();
         assert.equal(await progress.getAttribute('value'),'100');
-        assert.ok(archiveRequests.slice(beforeArchive).some(q => new URLSearchParams(q).get("offset")==="40"),"automatic loading must request next archive page");
-        assert.equal(await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).count(),0);
+        assert.ok(archiveRequests.slice(beforeArchive).some(q => new URLSearchParams(q).get("offset")==="40"),"explicit demand must fetch next archive page");
         await page.locator(".archiveChunk").last().scrollIntoViewIfNeeded();
         await rows(page,[...titles,...older.map(s=>s.title)]);
-        console.log("PASS",name,"filters, automatic complete archive without scroll, lazy article rendering, summary, links and reload");
+        await mediaButton("DR").click();
+        await rows(page,[titles[0],titles[3]]);
+        const beforeCached = archiveRequests.length;
+        await page.locator(".mediaFilter").getByRole("button",{name:"Alle medier",exact:true}).click();
+        await page.getByText('100 % · 45 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        await page.waitForTimeout(500);
+        assert.equal(archiveRequests.length,beforeCached,"returning to cached filter must not fetch again");
+        console.log("PASS",name,"instant local preview, combined filters, no idle archive drain, on-demand pagination, cached return, summary, links and reload");
       } catch(error) {
         fs.mkdirSync("regression-artifacts",{recursive:true});
         await page.screenshot({path:"regression-artifacts/"+name+".png",fullPage:true}).catch(()=>{});
