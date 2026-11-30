@@ -1,3 +1,4 @@
+import { editorialCategory, isNonEditorial } from "@/lib/editorial-classification";
 import { NextRequest, NextResponse } from "next/server";
 import { databaseRpc } from "@/lib/database-rpc";
 import { getSummaryStates, onlyCompletedStories } from "@/lib/ready-summaries";
@@ -14,6 +15,7 @@ const NO_CACHE = { "Cache-Control": "no-store" };
 const pageCache = new ArchivePageCache();
 const readGate = new ArchiveReadGate(2);
 let nativeUnavailableUntil = 0;
+let editorialUnavailableUntil = 0;
 const timeFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", hour: "2-digit", minute: "2-digit" });
 const dateFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", day: "numeric", month: "short", year: "numeric" });
 
@@ -33,9 +35,9 @@ function toStory(row: any): Story | null {
     if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
   } catch { return null; }
   const method = row.source_method === "WEB" ? "WEB" : "RSS";
-  const category = TOPICS.has(row.category) && row.category !== "ANDERS W." ? row.category : "Danmark";
+  const category = editorialCategory(row.title, row.teaser || "", row.canonical_url, row.category);
   const teaser = typeof row.teaser === "string" ? row.teaser.slice(0, 2200) : "";
-  if (isIceHockeyNews(row.title, teaser, row.canonical_url)) return null;
+  if (isIceHockeyNews(row.title, teaser, row.canonical_url) || isNonEditorial(row.title, teaser, row.canonical_url)) return null;
   if (/^(?:annonce|advertorial|sponsoreret indhold|annoncørbetalt)\b/i.test(teaser)) return null;
   const mentions = Array.isArray(row.mentions) ? row.mentions.filter((v: unknown): v is string => typeof v === "string") : [];
   if (row.person_match && !mentions.includes("anders-winnerskjold")) mentions.push("anders-winnerskjold");
@@ -78,7 +80,21 @@ export async function GET(req: NextRequest) {
     let nativeRows: any[] | null = null;
     const limit = PAGE_SIZE * batch;
     let databaseMode = "legacy";
-    if (Date.now() >= nativeUnavailableUntil) {
+    if (Date.now() >= editorialUnavailableUntil) {
+      try {
+        const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v4", {
+          ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf, p_limit: limit }),
+          signal: AbortSignal.timeout(10000)
+        }));
+        if (!result.ok) throw new Error("Editorial archive unavailable");
+        const data = await result.json();
+        if (!Array.isArray(data?.rows) || data.rows.length > limit + 1 || !Number.isSafeInteger(data?.totalMatches) || data.totalMatches < 0) throw new Error("Invalid editorial archive page");
+        nativeRows = data.rows;
+        totalMatches = data.totalMatches;
+        databaseMode = "editorial";
+      } catch { editorialUnavailableUntil = Date.now() + 60_000; }
+    }
+    if (nativeRows === null && Date.now() >= nativeUnavailableUntil) {
       try {
         const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v3", {
           ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf, p_limit: limit }),
@@ -129,7 +145,7 @@ export async function GET(req: NextRequest) {
         return nextRows;
       }, PAGE_SIZE));
     }
-    const candidates = collected.map(row => toStory(row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null);
+    const candidates = collected.map(row => toStory(row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
     try {
