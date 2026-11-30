@@ -1,0 +1,194 @@
+[
+  [
+    "Er du rigtig klog: Hvad ved du om Royal Arena?",
+    "Deltag i lodtrækningen om en præmie.",
+    "https://www.berlingske.dk/business/royal-arena",
+    "Erhverv",
+    true,
+    "Erhverv"
+  ],
+  [
+    "Er du rigtig klog: Hvad ved du om danske designerlamper?",
+    "",
+    "https://berlingske.dk/business/design",
+    "Erhverv",
+    true,
+    "Erhverv"
+  ],
+  [
+    "Er du rigtig klog: Hvad ved du om Brasilien?",
+    "",
+    "https://berlingske.dk/business/brasilien",
+    "Erhverv",
+    true,
+    "Erhverv"
+  ],
+  [
+    "Dagens quiz: 10 spørgsmål",
+    "",
+    "https://dr.dk/nyheder/quiz/dagens",
+    "Danmark",
+    true,
+    "Danmark"
+  ],
+  [
+    "Deltag i vores konkurrence og vind en præmie",
+    "",
+    "https://tv2.dk/nyheder/test",
+    "Danmark",
+    true,
+    "Danmark"
+  ],
+  [
+    "Konkurrencen på bankmarkedet skærpes",
+    "",
+    "https://politiken.dk/oekonomi/art123",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Konkurrencerådet undersøger markedet",
+    "",
+    "https://altinget.dk/artikel/markedet",
+    "Danmark",
+    false,
+    "Danmark"
+  ],
+  [
+    "Novo Nordisk fremlægger nye tal",
+    "",
+    "https://berlingske.dk/business/novo-nordisk",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Virksomheden går konkurs",
+    "",
+    "https://dr.dk/nyheder/indland/virksomhed",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Aktier falder efter rentebeslutning",
+    "",
+    "https://borsen.dk/nyheder/finans/aktier",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "ChatGPT får ny funktion",
+    "",
+    "https://tv2.dk/nyheder/udland/ny",
+    "Danmark",
+    false,
+    "AI/Tech"
+  ],
+  [
+    "Ny teknologi på vej",
+    "",
+    "https://ing.dk/teknologi/ny",
+    "Danmark",
+    false,
+    "AI/Tech"
+  ],
+  [
+    "Nyt datacenter",
+    "",
+    "https://computerworld.dk/nyheder/ny",
+    "AI/Tech",
+    false,
+    "AI/Tech"
+  ],
+  [
+    "Ny bypark i Aarhus",
+    "",
+    "https://stiften.dk/aarhus/bypark",
+    "Danmark",
+    false,
+    "Aarhus"
+  ],
+  [
+    "Ny café åbner",
+    "",
+    "https://migogaarhus.dk/ny-cafe",
+    "Aarhus",
+    false,
+    "Aarhus"
+  ],
+  [
+    "Ny løsning til redaktionen",
+    "",
+    "https://journalisten.dk/ny",
+    "Danmark",
+    false,
+    "Danmark"
+  ],
+  [
+    "Nyt værktøj til udviklere",
+    "",
+    "https://version2.dk/nyheder/ny",
+    "AI/Tech",
+    false,
+    "AI/Tech"
+  ],
+  [
+    "Startup får investering",
+    "",
+    "https://techsavvy.media/ny",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Ny sag om folketinget",
+    "",
+    "https://y.dk/ny",
+    "Danmark",
+    false,
+    "Danmark"
+  ],
+  [
+    "Koncernen køber nyt selskab",
+    "",
+    "https://jyllands-posten.dk/erhverv/ny",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Ny debat om quizprogram på DR",
+    "",
+    "https://dr.dk/nyheder/kultur/quizprogram",
+    "Danmark",
+    false,
+    "Danmark"
+  ],
+  [
+    "Danmarks nye politik",
+    "Virksomheder rammes af nye eksportregler.",
+    "https://politiken.dk/danmark/art234",
+    "Danmark",
+    false,
+    "Erhverv"
+  ],
+  [
+    "Ny model afsløret",
+    "Kunstig intelligens bliver en del af produktet.",
+    "https://berlingske.dk/kultur/ny-model",
+    "Danmark",
+    false,
+    "AI/Tech"
+  ],
+  [
+    "Annoncørbetalt: sådan køber du aktier",
+    "",
+    "https://borsen.dk/nyheder/finans/test",
+    "Erhverv",
+    true,
+    "Erhverv"
+  ]
+]
