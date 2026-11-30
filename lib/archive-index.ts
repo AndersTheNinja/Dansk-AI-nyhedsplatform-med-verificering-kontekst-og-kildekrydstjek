@@ -102,7 +102,8 @@ export class ArchiveIndexStore {
     const asOf = new Date(now % 15000 === 0 ? now-1 : now).toISOString();
     this.building = buildArchiveIndex(read,asOf).then(index=>{
       this.snapshots = [index,...this.snapshots.filter(s=>s.asOf!==index.asOf)].slice(0,2);
-    }).catch(()=>{ this.retryAfter = Date.now()+120000; })
+      console.info("Archive application index ready", { rows: index.rows.length, bytes: index.bytes, elapsedMs: Date.now()-now });
+    }).catch(()=>{ this.retryAfter = Date.now()+120000; console.warn("Archive application index unavailable; using database fallback"); })
       .finally(()=>{ this.building=null; });
   }
 }
