@@ -145,7 +145,7 @@ export async function GET(req: NextRequest) {
         return nextRows;
       }, PAGE_SIZE));
     }
-    const candidates = collected.map(row => toStory(row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
+    const candidates = collected.map(row => toStory(databaseMode !== "editorial" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
     try {
@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode }), cacheable: summaryLookupOk && totalMatches !== null };
+    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode, classificationPending: databaseMode !== "editorial" && topics.some(topic => topic !== "ANDERS W.") }), cacheable: summaryLookupOk && totalMatches !== null };
     });
     return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS" } });
   } catch (error) {
