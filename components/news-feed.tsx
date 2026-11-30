@@ -10,6 +10,7 @@ import { AiSummaryPreview, SUMMARY_PREVIEW_WORDS } from "@/components/ai-summary
 import { canonicalMediaName } from "@/lib/media-publishers";
 import { createNewsDeduplicator, deduplicateNewsStories } from "@/lib/news-quality";
 import { loadCompleteArchive, archivePause } from "@/lib/archive-pagination";
+import { FilterArchiveCache } from "@/lib/filter-archive-cache";
 
 const categoryLabel: Record<string,string> = {
   "AI/Tech": "AI",
@@ -562,7 +563,7 @@ function ArchiveChunk({ stories, eager }: { stories: Story[]; eager: boolean }) 
   </div>;
 }
 
-type ArchivePage = { key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
+type ArchivePage = { accept: (story: Story) => boolean; key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
 type ArchiveRequest = { key: string; offset: number; asOf?: string; attempt: number };
 
 export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError = false }: { initialStories: Story[]; fullFeedReady?: boolean; fullFeedError?: boolean }) {
@@ -572,7 +573,8 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
   const [archiveMode, setArchiveMode] = useState(true);
   const [archive, setArchive] = useState<ArchivePage | null>(null);
   const [archiveRequest, setArchiveRequest] = useState<ArchiveRequest | null>(null);
-  const archiveDedup = useRef<{ key: string; accept: (story: Story) => boolean } | null>(null);
+  const archiveCache = useRef(new FilterArchiveCache<ArchivePage>());
+  const archiveNextRef = useRef<HTMLButtonElement | null>(null);
   const { media: archiveMediaStats } = useMediaStats();
   const archiveQuery = archiveMode ? new URLSearchParams([
     ...[...categoriesSelected].sort().map(topic => ["topic", topic]),
@@ -583,13 +585,16 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     if (archiveQuery === null) return;
     const controller = new AbortController();
     const request = archiveRequest?.key === archiveQuery ? archiveRequest : { key: archiveQuery, offset: 0, attempt: 0, asOf: undefined };
-    if (request.offset === 0 || archiveDedup.current?.key !== request.key) {
-      archiveDedup.current = { key: request.key, accept: createNewsDeduplicator() };
+    const cached = archiveCache.current.get(request.key);
+    if (!archiveRequest || archiveRequest.key !== request.key) {
+      if (cached) { setArchive(cached); return; }
     }
-    const accept = archiveDedup.current.accept;
-    setArchive(current => request.offset > 0 && current?.key === archiveQuery
-      ? { ...current, loading: true, error: false }
-      : { key: archiveQuery, stories: [], asOf: "", totalMatches: null, nextOffset: null, loading: true, error: false });
+    const previous = request.offset > 0
+      ? (archive?.key === request.key ? archive : cached) : undefined;
+    const accept = previous?.accept ?? createNewsDeduplicator();
+    setArchive(previous
+      ? { ...previous, loading: true, error: false }
+      : { key: request.key, accept, stories: [], asOf: "", totalMatches: null, nextOffset: null, loading: true, error: false });
 
     type ResponsePage = { stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null };
     async function read(offset: number, asOf?: string): Promise<ResponsePage> {
@@ -611,17 +616,15 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       }
     }
     void loadCompleteArchive<ResponsePage>({
-      initialOffset: request.offset, initialAsOf: request.asOf, signal: controller.signal,
+      initialOffset: request.offset, initialAsOf: request.asOf, signal: controller.signal, maxPages: 1,
       read, pause: signal => archivePause(300, signal),
       onPage(data, offset) {
         const unique = data.stories.filter(accept);
-        setArchive(current => {
-          const previous = offset > 0 && current?.key === request.key ? current.stories : [];
-          const priorTotal = current?.key === request.key ? current.totalMatches : null;
-          return { key: request.key, stories: [...previous, ...unique], asOf: data.asOf,
-            totalMatches: Number.isSafeInteger(data.totalMatches) && data.totalMatches! >= 0 ? data.totalMatches : priorTotal,
-            nextOffset: data.nextOffset, loading: data.nextOffset !== null, error: false };
-        });
+        const page: ArchivePage = { key: request.key, accept, stories: [...(offset > 0 ? previous?.stories ?? [] : []), ...unique], asOf: data.asOf,
+          totalMatches: Number.isSafeInteger(data.totalMatches) && data.totalMatches! >= 0 ? data.totalMatches : previous?.totalMatches ?? null,
+          nextOffset: data.nextOffset, loading: false, error: false };
+        archiveCache.current.set(request.key, page);
+        setArchive(page);
       }
     }).catch(() => {
       if (!controller.signal.aborted) setArchive(current => current?.key === request.key
@@ -630,7 +633,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
     return () => controller.abort();
   }, [archiveQuery, archiveRequest]);
 
-  const archivePage = archive?.key === archiveQuery ? archive : null;
+  const archivePage = archive?.key === archiveQuery ? archive : archiveQuery !== null ? archiveCache.current.peek(archiveQuery) ?? null : null;
   // Count raw matching rows traversed, not the smaller number of cards after
   // editorial and duplicate filtering. Only a terminal cursor means complete.
   const archiveTotal = archivePage?.totalMatches ?? null;
@@ -643,10 +646,29 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       ? Math.min(99, Math.floor(100 * archiveProcessed / archiveTotal)) : null;
 
   function loadNextArchivePage() {
-    if (archiveQuery === null || !archivePage || archivePage.loading || !archivePage.error) return;
-    setArchiveRequest(current => ({ key: archiveQuery, offset: archivePage.nextOffset ?? 0,
-      asOf: archivePage.asOf || undefined, attempt: (current?.attempt ?? 0) + 1 }));
+    if (archiveQuery === null || !archivePage || archivePage.loading || (!archivePage.error && archivePage.nextOffset === null)) return;
+    setArchiveRequest(current => {
+      const offset = archivePage.nextOffset ?? 0;
+      if (!archivePage.error && current?.key === archiveQuery && current.offset === offset) return current;
+      return { key: archiveQuery, offset, asOf: archivePage.asOf || undefined, attempt: (current?.attempt ?? 0) + 1 };
+    });
   }
+  // Only a genuine scroll near the end or an explicit click requests more.
+  // Do not drain the entire database simply because a filter was selected.
+  useEffect(() => {
+    if (!archivePage || archivePage.loading || archivePage.error || archivePage.nextOffset === null) return;
+    let lastY = window.scrollY;
+    function onScroll() {
+      const y = window.scrollY;
+      const forward = y > lastY;
+      lastY = y;
+      if (forward && archiveNextRef.current && archiveNextRef.current.getBoundingClientRect().top < window.innerHeight + 350) {
+        loadNextArchivePage();
+      }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [archiveQuery, archivePage]);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const categories = ["AI/Tech", "Erhverv", "Danmark", "Aarhus"];
   const andersTopic = "ANDERS W.";
@@ -856,20 +878,23 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
       {archiveMode && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
-          <span role="status" aria-live="polite">{archivePage?.error ? "Arkivet kunne ikke hentes. Viser tilgængelige nyheder." : !archivePage || !archivePage.asOf ? "Søger i hele nyhedsarkivet…" : visible.length === 0 && archivePage.nextOffset === null ? "Ingen nyheder matcher dine valg i arkivet." : `${visible.length.toLocaleString("da-DK")} nyheder indlæst${archivePage.totalMatches !== null ? ` · ${archivePage.totalMatches.toLocaleString("da-DK")} fund i hele arkivet før kvalitets- og dubletkontrol` : " fra arkivet"}${archivePage.nextOffset !== null ? " · Indlæser automatisk resten…" : " · Hele søgeresultatet er indlæst"}.`}</span>
-          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
-          <div className="archiveProgress" style={{ flexBasis: "100%", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, color: "#66757b" }}>
-            <progress aria-label="Fremdrift for arkivindlæsning"
-              max={100} value={archivePercent ?? undefined}
-              style={{ width: 100, height: 6, accentColor: "#247a75" }} />
+          <div className="archiveProgress" role="status" aria-live="polite"
+            style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, color: "#66757b" }}>
+            <span>{archiveTotal === null ? "Søger…" : `${archiveTotal.toLocaleString("da-DK")} fundet.`}</span>
+            <progress aria-label="Fremdrift for arkivindlæsning" max={100} value={archivePercent ?? undefined}
+              style={{ width: 65, height: 6, accentColor: "#247a75" }} />
             <span className="archiveProgressText">
-              {archivePage?.error ? "Indlæsning afbrudt · " : ""}
-              {archivePercent !== null ? `${archivePercent} %` : "Søger…"}
+              {archivePercent !== null ? `${archivePercent}%.` : "–%."}
+              {" "}
               {archiveTotal !== null && archiveProcessed !== null
-                ? ` · ${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} arkivfund gennemgået`
-                : ""}
+                ? `${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} indlæst.`
+                : `${visible.length.toLocaleString("da-DK")} indlæst.`}
             </span>
+            {archivePage?.error && <span>Arkivet kunne ikke hentes. Prøv igen.</span>}
+            {!archivePage?.asOf && !archivePage?.error && <span>Viser tilgængelige nyheder.</span>}
+            {archiveTotal === 0 && <span>Ingen nyheder matcher dine valg i arkivet.</span>}
           </div>
+          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
         </div>
       )}
       <div className="storyList">
@@ -878,7 +903,9 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
         )) : visible.slice(0, visibleCount).map(story => <StoryCard key={story.id} story={story} />)}
       </div>
       {archiveMode && archivePage?.error && <button type="button" className="filterTab" onClick={loadNextArchivePage}>Prøv arkivet igen</button>}
-      {archiveMode && archivePage?.loading && <div className="newsLoadMore" role="status">Indlæser automatisk flere nyheder…</div>}
+      {archiveMode && archivePage?.loading && <div className="newsLoadMore" role="status">Henter nyheder…</div>}
+      {archiveMode && archivePage && !archivePage.loading && !archivePage.error && archivePage.nextOffset !== null &&
+        <button ref={archiveNextRef} type="button" className="filterTab" onClick={loadNextArchivePage}>Vis flere nyheder fra arkivet</button>}
       {!archiveMode && (fullFeedReady || fullFeedError) && visibleCount >= visible.length &&
         <button type="button" className="filterTab" onClick={startArchive}>Vis hele arkivet</button>}
       {!archiveMode && visibleCount < visible.length && (
