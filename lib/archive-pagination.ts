@@ -4,6 +4,7 @@
 export type ArchiveCursorPage = { asOf: string; nextOffset: number | null };
 export async function loadCompleteArchive<T extends ArchiveCursorPage>(options: {
   initialOffset: number;
+  maxPages?: number;
   initialAsOf?: string;
   signal: AbortSignal;
   read: (offset: number, asOf?: string) => Promise<T>;
@@ -12,6 +13,7 @@ export async function loadCompleteArchive<T extends ArchiveCursorPage>(options: 
 }): Promise<void> {
   let offset = options.initialOffset;
   let asOf = options.initialAsOf;
+  let pages = 0;
   while (!options.signal.aborted) {
     const page = await options.read(offset, asOf);
     if (options.signal.aborted) return;
@@ -20,7 +22,7 @@ export async function loadCompleteArchive<T extends ArchiveCursorPage>(options: 
       throw new Error("Invalid archive cursor");
     }
     options.onPage(page, offset);
-    if (page.nextOffset === null) return;
+    if (page.nextOffset === null || ++pages >= (options.maxPages ?? Infinity)) return;
     offset = page.nextOffset;
     asOf = page.asOf;
     await options.pause(options.signal);
