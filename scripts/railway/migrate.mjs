@@ -8,7 +8,8 @@ import pg from "pg";
 export const migrations = Object.freeze([
   { id: "001_archive_v1", file: "filtered-archive.sql", signature: "public.oeldk_filtered_archive_v1(jsonb,jsonb,integer,timestamptz)", adoptExisting: true },
   { id: "002_archive_v2", file: "filtered-archive-v2.sql", signature: "public.oeldk_filtered_archive_v2(jsonb,jsonb,integer,timestamptz)", adoptExisting: true },
-  { id: "003_archive_v3", file: "filtered-archive-v3.sql", signature: "public.oeldk_filtered_archive_v3(jsonb,jsonb,integer,timestamptz,integer)", adoptExisting: true }
+  { id: "003_archive_v3", file: "filtered-archive-v3.sql", signature: "public.oeldk_filtered_archive_v3(jsonb,jsonb,integer,timestamptz,integer)", adoptExisting: true },
+  { id: "004_archive_editorial_v4", file: "filtered-archive-v4.sql", signature: "public.oeldk_filtered_archive_v4(jsonb,jsonb,integer,timestamptz,integer)", adoptExisting: false }
 ]);
 
 // These historic files have an outer BEGIN/COMMIT. The runner owns the
