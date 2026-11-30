@@ -13,7 +13,7 @@ try {
   // CI has installed only the two historical versions.
   const entries = await loadMigrations();
   const silent = { log: () => {} };
-  assert.deepEqual((await runMigrations(client, { ...silent, check: true })).map(r => r.status), ["unrecorded","unrecorded","pending"]);
+  assert.deepEqual((await runMigrations(client, { ...silent, check: true })).map(r => r.status), ["unrecorded","unrecorded","pending","pending"]);
   const noLedger = await client.query("select to_regclass('oeldk_migrations.applied') as ledger");
   assert.equal(noLedger.rows[0].ledger, null);
 
@@ -30,11 +30,11 @@ try {
   await assert.rejects(runMigrations(client,silent), /Another migration is running/);
   await other.query("rollback");
 
-  assert.deepEqual((await runMigrations(client,silent)).map(r=>r.status),["adopted","adopted","installed"]);
+  assert.deepEqual((await runMigrations(client,silent)).map(r=>r.status),["adopted","adopted","installed","installed"]);
   const before = await client.query("select * from oeldk_migrations.applied order by id");
-  assert.deepEqual((await runMigrations(client,silent)).map(r=>r.status),["adopted","adopted","applied"]);
+  assert.deepEqual((await runMigrations(client,silent)).map(r=>r.status),["adopted","adopted","applied","applied"]);
   assert.deepEqual((await client.query("select * from oeldk_migrations.applied order by id")).rows,before.rows);
-  assert.deepEqual((await runMigrations(client,{...silent,check:true})).map(r=>r.status),["adopted","adopted","applied"]);
+  assert.deepEqual((await runMigrations(client,{...silent,check:true})).map(r=>r.status),["adopted","adopted","applied","applied"]);
   await assert.rejects(runMigrations(client,{...silent,entries:entries.map(e=>e.id===entries[0].id?{...e,checksum:"changed"}:e)}),/checksum mismatch/);
   // Ledger is not readable by the web role.
   await client.query("set role oeldk_web");

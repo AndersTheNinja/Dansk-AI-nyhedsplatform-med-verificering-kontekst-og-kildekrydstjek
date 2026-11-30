@@ -106,3 +106,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f scripts/railway/filtered-archive-v2.sql
           node tests/migrations-integration.mjs
           psql -v ON_ERROR_STOP=1 -f tests/archive-native-smoke.sql
+          node --experimental-strip-types tests/editorial-sql-integration.mjs
+          OEL_MIGRATION_DATABASE_URL=postgresql://postgres:fixture-only@127.0.0.1:5432/archive_test npm run db:editorial:audit

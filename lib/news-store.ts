@@ -1,3 +1,4 @@
+import { classifyEditorialStory } from "@/lib/editorial-classification";
 import { databaseConfigured, databaseRpc } from "@/lib/database-rpc";
 // ØL.dk persistent news archive
 import type { Story } from "@/lib/stories";
@@ -47,7 +48,7 @@ export async function persistStories(stories: Story[]) {
 
   if (!databaseConfigured() || !secret || !stories.length) return;
 
-  const payload: StoredStory[] = stories
+  const payload: StoredStory[] = stories.flatMap(story => { const classified = classifyEditorialStory(story); return classified ? [classified] : []; })
     .filter((story) => story.sources[0]?.url)
     .map((story) => ({
       canonical_url: story.sources[0].url,
@@ -285,8 +286,9 @@ export async function getRecentStoredNewsCandidates(limit = 500): Promise<Story[
           sources: [{ label: source, url: entry.url, title: entry.title, method }]
         } satisfies Story];
       });
-      recentCandidateCache = { stories, checkedAt: Date.now() };
-      return stories;
+      const classified = stories.flatMap(story => { const result = classifyEditorialStory(story); return result ? [result] : []; });
+      recentCandidateCache = { stories: classified, checkedAt: Date.now() };
+      return classified;
     } catch (error) {
       console.warn("Stored news candidates unavailable", String(error));
       return [];

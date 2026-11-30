@@ -1,3 +1,4 @@
+import { editorialCategory, isNonEditorial } from "@/lib/editorial-classification";
 import { databaseConfigured, databaseRpc } from "@/lib/database-rpc";
 import { XMLParser } from "fast-xml-parser";
 import { isGenericArticleImage } from "@/lib/article-image-quality";
@@ -2146,7 +2147,8 @@ export async function getLiveStories(options?: { fast?: boolean; limit?: number;
     .filter((item) => isFresh(item.pubDate))
     .filter((item) => isVisiblePublisher(item.source))
     .filter((item) => !isLiveCoverage(item))
-    .filter((item) => !isIceHockeyNews(item.title, item.description, item.link)));
+    .filter((item) => !isIceHockeyNews(item.title, item.description, item.link) && !isNonEditorial(item.title, item.description, item.link)))
+    .map(item => ({ ...item, category: editorialCategory(item.title, item.description, item.link, item.category) }));
 
   if (!fetched.length) return [];
 

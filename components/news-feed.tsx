@@ -563,7 +563,7 @@ function ArchiveChunk({ stories, eager }: { stories: Story[]; eager: boolean }) 
   </div>;
 }
 
-type ArchivePage = { accept: (story: Story) => boolean; key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
+type ArchivePage = { classificationPending?: boolean; accept: (story: Story) => boolean; key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
 type ArchiveRequest = { key: string; offset: number; asOf?: string; attempt: number };
 
 export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError = false }: { initialStories: Story[]; fullFeedReady?: boolean; fullFeedError?: boolean }) {
@@ -596,7 +596,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       ? { ...previous, loading: true, error: false }
       : { key: request.key, accept, stories: [], asOf: "", totalMatches: null, nextOffset: null, loading: true, error: false });
 
-    type ResponsePage = { stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null };
+    type ResponsePage = { classificationPending?: boolean; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null };
     async function read(offset: number, asOf?: string): Promise<ResponsePage> {
       const params = new URLSearchParams(request.key);
       params.set("offset", String(offset));
@@ -620,7 +620,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       read, pause: signal => archivePause(300, signal),
       onPage(data, offset) {
         const unique = data.stories.filter(accept);
-        const page: ArchivePage = { key: request.key, accept, stories: [...(offset > 0 ? previous?.stories ?? [] : []), ...unique], asOf: data.asOf,
+        const page: ArchivePage = { key: request.key, accept, classificationPending: data.classificationPending, stories: [...(offset > 0 ? previous?.stories ?? [] : []), ...unique], asOf: data.asOf,
           totalMatches: Number.isSafeInteger(data.totalMatches) && data.totalMatches! >= 0 ? data.totalMatches : previous?.totalMatches ?? null,
           nextOffset: data.nextOffset, loading: false, error: false };
         archiveCache.current.set(request.key, page);
@@ -892,7 +892,8 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
             </span>
             {archivePage?.error && <span>Arkivet kunne ikke hentes. Prøv igen.</span>}
             {!archivePage?.asOf && !archivePage?.error && <span>Viser tilgængelige nyheder.</span>}
-            {archiveTotal === 0 && <span>Ingen nyheder matcher dine valg i arkivet.</span>}
+            {archivePage?.classificationPending && <span>Arkivets nye kategorisering afventer aktivering.</span>}
+            {archiveTotal === 0 && !archivePage?.classificationPending && <span>Ingen nyheder matcher dine valg i arkivet.</span>}
           </div>
           <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
         </div>
