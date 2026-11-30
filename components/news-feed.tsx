@@ -647,8 +647,11 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
 
   function loadNextArchivePage() {
     if (archiveQuery === null || !archivePage || archivePage.loading || (!archivePage.error && archivePage.nextOffset === null)) return;
-    setArchiveRequest(current => ({ key: archiveQuery, offset: archivePage.nextOffset ?? 0,
-      asOf: archivePage.asOf || undefined, attempt: (current?.attempt ?? 0) + 1 }));
+    setArchiveRequest(current => {
+      const offset = archivePage.nextOffset ?? 0;
+      if (!archivePage.error && current?.key === archiveQuery && current.offset === offset) return current;
+      return { key: archiveQuery, offset, asOf: archivePage.asOf || undefined, attempt: (current?.attempt ?? 0) + 1 };
+    });
   }
   // Only a genuine scroll near the end or an explicit click requests more.
   // Do not drain the entire database simply because a filter was selected.
