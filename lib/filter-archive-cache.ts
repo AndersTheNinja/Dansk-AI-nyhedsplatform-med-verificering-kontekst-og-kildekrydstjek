@@ -3,6 +3,10 @@
 export class FilterArchiveCache<T extends { stories: unknown[] }> {
   private entries = new Map<string, { value: T; expires: number }>();
   constructor(private maxEntries = 12, private maxStories = 2400, private ttl = 120_000, private now = Date.now) {}
+  peek(key: string): T | undefined {
+    const entry = this.entries.get(key);
+    return entry && entry.expires > this.now() ? entry.value : undefined;
+  }
   get(key: string): T | undefined {
     const entry = this.entries.get(key);
     if (!entry || entry.expires <= this.now()) { this.entries.delete(key); return undefined; }
