@@ -563,7 +563,7 @@ function ArchiveChunk({ stories, eager }: { stories: Story[]; eager: boolean }) 
   </div>;
 }
 
-type ArchivePage = { classificationPending?: boolean; accept: (story: Story) => boolean; key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
+type ArchivePage = { databaseMode?: string; classificationPending?: boolean; accept: (story: Story) => boolean; key: string; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null; loading: boolean; error: boolean };
 type ArchiveRequest = { key: string; offset: number; asOf?: string; attempt: number };
 
 export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError = false }: { initialStories: Story[]; fullFeedReady?: boolean; fullFeedError?: boolean }) {
@@ -596,14 +596,24 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       ? { ...previous, loading: true, error: false }
       : { key: request.key, accept, stories: [], asOf: "", totalMatches: null, nextOffset: null, loading: true, error: false });
 
-    type ResponsePage = { classificationPending?: boolean; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null };
+    type ResponsePage = { databaseMode?: string; classificationPending?: boolean; stories: Story[]; asOf: string; totalMatches: number | null; nextOffset: number | null };
     async function read(offset: number, asOf?: string): Promise<ResponsePage> {
       const params = new URLSearchParams(request.key);
       params.set("offset", String(offset));
-      if (asOf) { params.set("asOf", asOf); params.set("batch", "5"); }
+      if (asOf) {
+        params.set("asOf", asOf); params.set("batch", "5");
+        if (previous?.databaseMode === "application") params.set("snapshotMode", "application");
+      }
       for (let attempt = 0; ; attempt++) {
         try {
           const response = await fetch("/api/news/archive?" + params, { signal: controller.signal, cache: "no-store" });
+          if (response.status === 409 && previous?.databaseMode === "application") {
+            // The process-local snapshot may have expired or the server restarted.
+            // Never mix offsets from two different classifications.
+            controller.abort();
+            setArchiveRequest(current => ({ key: request.key, offset: 0, attempt: (current?.attempt ?? 0) + 1 }));
+            throw new Error("Archive snapshot expired");
+          }
           if (!response.ok) throw new Error("Archive unavailable");
           const data = await response.json();
           if (!Array.isArray(data.stories) || typeof data.asOf !== "string") throw new Error("Invalid archive page");
@@ -620,7 +630,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       read, pause: signal => archivePause(300, signal),
       onPage(data, offset) {
         const unique = data.stories.filter(accept);
-        const page: ArchivePage = { key: request.key, accept, classificationPending: data.classificationPending, stories: [...(offset > 0 ? previous?.stories ?? [] : []), ...unique], asOf: data.asOf,
+        const page: ArchivePage = { key: request.key, accept, databaseMode: data.databaseMode, classificationPending: data.classificationPending, stories: [...(offset > 0 ? previous?.stories ?? [] : []), ...unique], asOf: data.asOf,
           totalMatches: Number.isSafeInteger(data.totalMatches) && data.totalMatches! >= 0 ? data.totalMatches : previous?.totalMatches ?? null,
           nextOffset: data.nextOffset, loading: false, error: false };
         archiveCache.current.set(request.key, page);

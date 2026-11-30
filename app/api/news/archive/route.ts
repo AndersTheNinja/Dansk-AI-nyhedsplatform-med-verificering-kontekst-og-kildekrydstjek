@@ -5,6 +5,7 @@ import { getSummaryStates, onlyCompletedStories } from "@/lib/ready-summaries";
 import { deduplicateNewsStories, isIceHockeyNews } from "@/lib/news-quality";
 import type { Story } from "@/lib/stories";
 import { archivePageKey, archiveSnapshotTime, ArchivePageCache, ArchiveReadGate, collectArchivePages } from "@/lib/archive-speed";
+import { ArchiveIndexStore, searchArchiveIndex, type ReadArchivePage } from "@/lib/archive-index";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 40;
@@ -14,6 +15,17 @@ const MEDIA = new Set(["Altinget", "Berlingske", "Børsen", "Computerworld", "DR
 const NO_CACHE = { "Cache-Control": "no-store" };
 const pageCache = new ArchivePageCache();
 const readGate = new ArchiveReadGate(2);
+const archiveIndex = new ArchiveIndexStore();
+const readIndexPage: ReadArchivePage = async (topics, offset, asOf, count) => {
+  const response = await readGate.run(() => databaseRpc(count ? "oeldk_filtered_archive_v2" : "oeldk_filtered_archive_v1", {
+    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+    body: JSON.stringify({ p_categories: topics, p_media: [], p_offset: offset, p_as_of: asOf }),
+    signal: AbortSignal.timeout(10000)
+  }));
+  if (!response.ok) throw new Error("Archive index read unavailable");
+  const data = await response.json();
+  return count ? data : { rows: data };
+};
 let nativeUnavailableUntil = 0;
 let editorialUnavailableUntil = 0;
 const timeFormatter = new Intl.DateTimeFormat("da-DK", { timeZone: "Europe/Copenhagen", hour: "2-digit", minute: "2-digit" });
@@ -66,11 +78,18 @@ export async function GET(req: NextRequest) {
       !Number.isFinite(asOfTime) || asOfTime > now + 3600000) {
     return NextResponse.json({ error: "Ugyldigt arkivfilter." }, { status: 400, headers: NO_CACHE });
   }
-  const asOf = new Date(asOfTime).toISOString();
+  const requestedAsOf = new Date(asOfTime).toISOString();
+  const indexRequested = params.get("snapshotMode") === "application";
+  const index = indexRequested ? archiveIndex.get(requestedAsOf)
+    : !suppliedAsOf && offset === 0 && topics.some(t => t !== "ANDERS W.") ? archiveIndex.current() : undefined;
+  if (indexRequested && (!suppliedAsOf || !index)) {
+    return NextResponse.json({ error: "Arkivsøgeindekset er opdateret. Start søgningen igen.", restart: true }, { status: 409, headers: NO_CACHE });
+  }
+  const asOf = index?.asOf ?? requestedAsOf;
   const requestedBatch = Number(params.get("batch") || "1");
   const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
   try {
-    const cached = await pageCache.read(archivePageKey(topics, media, asOf, offset, batch), async () => {
+    const cached = await pageCache.read((index ? "application:" : "database:") + archivePageKey(topics, media, asOf, offset, batch), async () => {
     const request = {
       method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
@@ -80,7 +99,13 @@ export async function GET(req: NextRequest) {
     let nativeRows: any[] | null = null;
     const limit = PAGE_SIZE * batch;
     let databaseMode = "legacy";
-    if (Date.now() >= editorialUnavailableUntil) {
+    if (index) {
+      const result = searchArchiveIndex(index, topics, media, offset, limit);
+      nativeRows = result.rows;
+      totalMatches = result.totalMatches;
+      databaseMode = "application";
+    }
+    if (nativeRows === null && Date.now() >= editorialUnavailableUntil) {
       try {
         const result = await readGate.run(() => databaseRpc("oeldk_filtered_archive_v4", {
           ...request, body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf, p_limit: limit }),
@@ -145,7 +170,10 @@ export async function GET(req: NextRequest) {
         return nextRows;
       }, PAGE_SIZE));
     }
-    const candidates = collected.map(row => toStory(databaseMode !== "editorial" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
+    // Warm at most one shared index on demand, and only if the native editorial
+    // function is unavailable. Existing RPC access is read-only; no migration.
+    if (!index && databaseMode !== "editorial" && topics.some(t => t !== "ANDERS W.")) archiveIndex.warm(readIndexPage);
+    const candidates = collected.map(row => toStory(databaseMode !== "editorial" && databaseMode !== "application" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
     try {
@@ -157,7 +185,7 @@ export async function GET(req: NextRequest) {
       if (story.sourceLabel === "Y.dk") return { ...story, summary: story.summary.split(/\s+/).slice(0, 100).join(" ") };
       return story;
     });
-    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode, classificationPending: databaseMode !== "editorial" && topics.some(topic => topic !== "ANDERS W.") }), cacheable: summaryLookupOk && totalMatches !== null };
+    return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode, classificationPending: databaseMode !== "editorial" && databaseMode !== "application" && topics.some(topic => topic !== "ANDERS W.") }), cacheable: summaryLookupOk && totalMatches !== null };
     });
     return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS" } });
   } catch (error) {
