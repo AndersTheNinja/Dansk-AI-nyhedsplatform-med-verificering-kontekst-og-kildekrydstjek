@@ -10,7 +10,8 @@
     "check": "tsc --noEmit",
     "db:migrate": "node scripts/railway/migrate.mjs",
     "db:migrate:check": "node scripts/railway/migrate.mjs --check",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "db:editorial:audit": "node --experimental-strip-types scripts/railway/editorial-audit.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.2.5",
