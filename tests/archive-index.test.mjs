@@ -31,3 +31,52 @@ test("repeated IDs and changing counts are rejected",async()=>{
     const page=await read(t,o,a,count);if(count&&++calls===2)page.totalMatches++;return page;
   },"s",options),/changed/);
 });
+
+test("incremental head refresh reads a bounded prefix, reuses unchanged classifications and detects historical content edits",async()=>{
+  let data=Array.from({length:100},(_,i)=>row(100-i,"Dansk nyhed "+(100-i)));
+  let calls=0;
+  const reader=async(t,o,a,count)=>{calls++;const all=t.length?[]:data;return {rows:all.slice(o,o+3),...(count?{totalMatches:all.length}:{})}};
+  const opts={...options,headRows:4,maxHeadRows:12,auditRows:4};
+  const initial=await buildArchiveIndex(reader,"first",opts);
+  const fullCalls=calls;calls=0;
+  const old=initial.rows.find(r=>r.id===80);
+  data=[row(101,"Ny virksomhed"),...data.map(r=>r.id===100?{...r,title:"ChatGPT nyhed"}:r.id===96?{...r,title:"Bank ændrer regnskab"}:r)];
+  const next=await buildArchiveIndex(reader,"second",{...opts,previous:initial});
+  assert.equal(next.stats.mode,"incremental");
+  assert.equal(next.stats.reclassified,3);
+  assert.equal(next.rows.length,101);
+  assert.ok(calls<fullCalls/2);
+  assert.equal(next.rows.find(r=>r.id===100).category,"AI/Tech");
+  assert.equal(next.rows.find(r=>r.id===96).category,"Erhverv");
+  assert.equal(next.rows.find(r=>r.id===80),old);
+  assert.equal(initial.rows.find(r=>r.id===100).category,"Danmark");
+  assert.equal(next.auditOffset,8);
+  const unchanged=await buildArchiveIndex(reader,"third",{...opts,previous:next});
+  assert.equal(unchanged.stats.reclassified,0);
+  assert.equal(unchanged.auditOffset,12);
+});
+test("historical insert/delete forces full reconciliation when count or sampled structure changes",async()=>{
+  let data=Array.from({length:30},(_,i)=>row(30-i,"Dansk nyhed "+(30-i)));
+  const reader=async(t,o,a,count)=>{const all=t.length?[]:data;return {rows:all.slice(o,o+3),...(count?{totalMatches:all.length}:{})}};
+  const opts={...options,headRows:4,maxHeadRows:8,auditRows:4};
+  const initial=await buildArchiveIndex(reader,"first",opts);
+  data=data.filter(r=>r.id!==10);
+  const updated=await buildArchiveIndex(reader,"second",{...opts,previous:initial});
+  assert.equal(updated.stats.mode,"full");
+  assert.equal(updated.rows.length,29);
+  assert.ok(!updated.rows.some(r=>r.id===10));
+  const reconciled=await buildArchiveIndex(reader,"third",{...opts,previous:updated,fullIntervalMs:0});
+  assert.equal(reconciled.stats.mode,"full");
+  assert.equal(reconciled.stats.reclassified,0);
+});
+test("an excluded record changing into an editorial article is reclassified",async()=>{
+  let data=[...base];
+  const reader=async(t,o,a,count)=>{const all=t.length?[]:data;return {rows:all.slice(o,o+3),...(count?{totalMatches:all.length}:{})}};
+  const opts={...options,headRows:2,maxHeadRows:6,auditRows:2};
+  const initial=await buildArchiveIndex(reader,"first",opts);
+  assert.ok(!initial.rows.some(r=>r.id===7));
+  data=data.map(r=>r.id===7?{...r,title:"Virksomhed køber fabrik"}:r);
+  const updated=await buildArchiveIndex(reader,"second",{...opts,previous:initial});
+  assert.equal(updated.rows.find(r=>r.id===7).category,"Erhverv");
+  assert.equal(updated.stats.reclassified,1);
+});
