@@ -85,6 +85,8 @@ export async function GET(req: NextRequest) {
   if (indexRequested && (!suppliedAsOf || !index)) {
     return NextResponse.json({ error: "Arkivsøgeindekset er opdateret. Start søgningen igen.", restart: true }, { status: 409, headers: NO_CACHE });
   }
+  // Keep the last complete snapshot available during incremental refresh, even on cache hits.
+  if (index && !suppliedAsOf && offset === 0) archiveIndex.warm(readIndexPage);
   const asOf = index?.asOf ?? requestedAsOf;
   const requestedBatch = Number(params.get("batch") || "1");
   const batch = suppliedAsOf && Number.isSafeInteger(requestedBatch) ? Math.max(1, Math.min(5, requestedBatch)) : 1;
