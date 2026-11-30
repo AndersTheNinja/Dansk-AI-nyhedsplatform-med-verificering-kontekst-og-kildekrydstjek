@@ -5,6 +5,7 @@ Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde co
 ## 2026-11-30 – øjeblikkelige filtre og arkiv efter behov
 - UI-02/T01/T11/T13: ejer oplever at hvert medievalg gennemlæser hele databasen; tidligere krav om automatisk fuld indlæsning uden scroll afløses af efterspørgselsstyret indlæsning. Bevar hele arkivet, OR/AND-filtre, tæller, fremdrift, kvalitets- og dubletkontrol og historiske links.
 - Vis straks lokalt match ved cachemiss; genbrug eksakt filterresultat i browser (120 s TTL, maks. 12 filtre/2.400 cachede kort; ingen persistent lagring). Første portion hentes i baggrunden; senere portioner ved fremadscroll nær slutningen eller Vis flere. Bevar snapshot og cursor, afbryd gamle opslag, retry, coalesce dobbelt trigger. Ingen database-/schemaændring.
+- Ejer præciserer statusformat: X fundet. [indikator] Y%. Z af X indlæst. Vis rå arkivtal, ikke antal synlige kort.
 - Nye cache-/cursor-tests og desktop/mobilbrowserregression for forsinket første arkivsvar, ingen automatisk dræning, paginering og cachegenbrug. CI og live afventes.
 
 ## 2026-11-29 – permanent migrationsproces
