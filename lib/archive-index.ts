@@ -88,11 +88,14 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
   async function full(stream: number): Promise<IndexedRecord[]> {
     const first=await page(stream,0,true), result: IndexedRecord[]=[];
     const seen = new Set<string>();
+    let memoryBytes=0;
     let current=first;
     for (;;) {
       for (const raw of current.rows.slice(0,pageSize)) {
         const r=record(raw,stream);
         if(seen.has(r.id)) throw new RefreshMismatch("Archive changed while indexing");
+        memoryBytes+=r.bytes;
+        if(memoryBytes>maxBytes || result.length>=maxRows) throw new Error("Archive index exceeds memory policy");
         seen.add(r.id);result.push(r);
       }
       if(current.rows.length<=pageSize) break;
