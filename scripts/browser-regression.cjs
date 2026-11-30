@@ -154,13 +154,13 @@ async function pressed(button, value) {
         const beforeArchive = archiveRequests.length;
         await page.reload({waitUntil:"domcontentloaded"});
         const progress = page.getByRole('progressbar', {name:'Fremdrift for arkivindlæsning'});
-        await page.getByText('88 % · 40 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        await page.getByText('88%. 40 af 45 indlæst.', {exact:true}).waitFor();
         assert.equal(await progress.getAttribute('value'),'88');
         await page.waitForTimeout(850);
         assert.ok(!archiveRequests.slice(beforeArchive).some(q => Number(new URLSearchParams(q).get("offset")) > 0),"idle visitor must not fetch later pages");
         await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).click();
-        await page.getByText(/45 nyheder indlæst · 45 fund i hele arkivet.*Hele søgeresultatet er indlæst/).waitFor();
-        await page.getByText('100 % · 45 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        await page.getByText("45 fundet.",{exact:true}).waitFor();
+        await page.getByText('100%. 45 af 45 indlæst.', {exact:true}).waitFor();
         assert.equal(await progress.getAttribute('value'),'100');
         assert.ok(archiveRequests.slice(beforeArchive).some(q => new URLSearchParams(q).get("offset")==="40"),"explicit demand must fetch next archive page");
         await page.locator(".archiveChunk").last().scrollIntoViewIfNeeded();
@@ -169,7 +169,7 @@ async function pressed(button, value) {
         await rows(page,[titles[0],titles[3]]);
         const beforeCached = archiveRequests.length;
         await page.locator(".mediaFilter").getByRole("button",{name:"Alle medier",exact:true}).click();
-        await page.getByText('100 % · 45 af 45 arkivfund gennemgået', {exact:true}).waitFor();
+        await page.getByText('100%. 45 af 45 indlæst.', {exact:true}).waitFor();
         await page.waitForTimeout(500);
         assert.equal(archiveRequests.length,beforeCached,"returning to cached filter must not fetch again");
         console.log("PASS",name,"instant local preview, combined filters, no idle archive drain, on-demand pagination, cached return, summary, links and reload");
