@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
   const requestedAsOf = new Date(asOfTime).toISOString();
   const indexRequested = params.get("snapshotMode") === "application";
   const index = indexRequested ? archiveIndex.get(requestedAsOf)
-    : !suppliedAsOf && offset === 0 && topics.some(t => t !== "ANDERS W.") ? archiveIndex.current() : undefined;
+    : !suppliedAsOf && offset === 0 && (topics.length === 0 || topics.some(t => t !== "ANDERS W.")) ? archiveIndex.current() : undefined;
   if (indexRequested && (!suppliedAsOf || !index)) {
     return NextResponse.json({ error: "Arkivsøgeindekset er opdateret. Start søgningen igen.", restart: true }, { status: 409, headers: NO_CACHE });
   }
@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
     }
     // Warm at most one shared index on demand, and only if the native editorial
     // function is unavailable. Existing RPC access is read-only; no migration.
-    if (!index && databaseMode !== "editorial" && topics.some(t => t !== "ANDERS W.")) archiveIndex.warm(readIndexPage);
+    if (!index && databaseMode !== "editorial" && (topics.length === 0 || topics.some(t => t !== "ANDERS W."))) archiveIndex.warm(readIndexPage);
     const candidates = collected.map(row => toStory(databaseMode !== "editorial" && databaseMode !== "application" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
