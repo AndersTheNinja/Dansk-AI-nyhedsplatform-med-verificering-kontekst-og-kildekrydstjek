@@ -80,3 +80,31 @@ test("an excluded record changing into an editorial article is reclassified",asy
   assert.equal(updated.rows.find(r=>r.id===7).category,"Erhverv");
   assert.equal(updated.stats.reclassified,1);
 });
+
+test("live head metadata changes do not abort full or incremental builds",async()=>{
+  let generation=0, headReads=0;
+  const reader=async(t,o,a,count)=>{
+    if(t.length)return {rows:[],...(count?{totalMatches:0}:{})};
+    if(o===0&&count&&++headReads%2===0)generation++;
+    const data=base.map((r,i)=>i===0?{...r,teaser:"Updated content "+generation}:r);
+    return {rows:data.slice(o,o+3),...(count?{totalMatches:data.length}:{})};
+  };
+  const opts={...options,headRows:2,maxHeadRows:6,auditRows:2};
+  const initial=await buildArchiveIndex(reader,"first",opts);
+  assert.equal(initial.rows.find(r=>r.id===8).teaser,"Updated content 1");
+  const next=await buildArchiveIndex(reader,"second",{...opts,previous:initial});
+  assert.equal(next.stats.mode,"incremental");
+  assert.equal(next.rows.find(r=>r.id===8).teaser,"Updated content 2");
+  assert.equal(initial.rows.find(r=>r.id===8).teaser,"Updated content 1");
+});
+test("transient page read is retried and persistent failure includes safe location",async()=>{
+  let attempts=0;
+  const reader=async(t,o,a,c)=>{
+    if(!t.length&&o===2&&attempts++===0)throw new Error("temporary");
+    return read(t,o,a,c);
+  };
+  const index=await buildArchiveIndex(reader,"s",options);
+  assert.equal(index.rows.length,6);
+  assert.equal(attempts,2);
+  await assert.rejects(buildArchiveIndex(async()=>{throw new Error("sensitive details")},"s",options),/stream=0 offset=0 code=unavailable/);
+});
