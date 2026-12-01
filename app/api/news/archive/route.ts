@@ -5,7 +5,7 @@ import { getSummaryStates, onlyCompletedStories } from "@/lib/ready-summaries";
 import { deduplicateNewsStories, isIceHockeyNews } from "@/lib/news-quality";
 import type { Story } from "@/lib/stories";
 import { archivePageKey, archiveSnapshotTime, ArchivePageCache, ArchiveReadGate, collectArchivePages } from "@/lib/archive-speed";
-import { ArchiveIndexStore, searchArchiveIndex, type ReadArchivePage } from "@/lib/archive-index";
+import { ArchiveIndexStore, buildArchiveIndex, searchArchiveIndex, type ReadArchivePage } from "@/lib/archive-index";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 40;
@@ -15,11 +15,11 @@ const MEDIA = new Set(["Altinget", "Berlingske", "Børsen", "Computerworld", "DR
 const NO_CACHE = { "Cache-Control": "no-store" };
 const pageCache = new ArchivePageCache();
 const readGate = new ArchiveReadGate(2);
-const archiveIndex = new ArchiveIndexStore();
-const readIndexPage: ReadArchivePage = async (topics, offset, asOf, count) => {
+const archiveIndex = new ArchiveIndexStore({build:(read,asOf,options)=>buildArchiveIndex(read,asOf,{...options,mediaPartitions:[...MEDIA],headRows:80,auditRows:40})});
+const readIndexPage: ReadArchivePage = async (topics, offset, asOf, count, media = []) => {
   const response = await readGate.run(() => databaseRpc(count ? "oeldk_filtered_archive_v2" : "oeldk_filtered_archive_v1", {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-    body: JSON.stringify({ p_categories: topics, p_media: [], p_offset: offset, p_as_of: asOf }),
+    body: JSON.stringify({ p_categories: topics, p_media: media, p_offset: offset, p_as_of: asOf }),
     signal: AbortSignal.timeout(10000)
   }));
   if (!response.ok) throw new Error("Archive index read unavailable");
@@ -190,9 +190,13 @@ export async function GET(req: NextRequest) {
     return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode, classificationPending: databaseMode !== "editorial" && databaseMode !== "application" && topics.some(topic => topic !== "ANDERS W.") }), cacheable: summaryLookupOk && totalMatches !== null };
     });
     const indexStatus = archiveIndex.diagnostics();
+    const metrics = archiveIndex.refreshMetrics();
     return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS",
       "X-Archive-Index-State": indexStatus.state, "X-Archive-Index-Refresh": indexStatus.mode,
-      "X-Archive-Index-Failure": indexStatus.failure } });
+      "X-Archive-Index-Failure": indexStatus.failure, "X-Archive-Index-Read": String(metrics.read),
+      "X-Archive-Index-Reclassified": String(metrics.reclassified), "X-Archive-Index-Reused": String(metrics.reused),
+      "X-Archive-Index-Full-Partitions": String(metrics.fullPartitions), "X-Archive-Index-Incremental-Partitions": String(metrics.incrementalPartitions),
+      "X-Archive-Index-Fallback": metrics.fallback } });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });
