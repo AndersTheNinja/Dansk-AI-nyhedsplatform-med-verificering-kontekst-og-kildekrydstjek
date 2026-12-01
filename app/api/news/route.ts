@@ -44,14 +44,15 @@ function limitPublicYExcerpt(story: Awaited<ReturnType<typeof getLiveStories>>[n
 async function preparePublishedFeed(isFirstBatch: boolean) {
   const snapshot = await getNewsSnapshot();
   if (!snapshot) return null;
-  const [storedStories, enrich, archiveCount] = await Promise.all([
-    isFirstBatch ? Promise.resolve([]) : getRecentStoredNewsCandidates(500),
+  const [readyStories, enrich, archiveCount] = await Promise.all([
+    (async () => {
+      const storedStories = isFirstBatch ? [] : await getRecentStoredNewsCandidates(500);
+      const cleanedStories = cleanNewsStories(combineNewsCandidates(snapshot.stories, storedStories, 500));
+      return deduplicateNewsStories(onlyCompletedStories(cleanedStories, await getSummaryStates(cleanedStories)));
+    })(),
     loadPublisherArticleEnricher(),
     getVisibleArchiveCount()
   ]);
-  const cleanedStories = cleanNewsStories(combineNewsCandidates(snapshot.stories, storedStories, 500));
-  const summaryStates = await getSummaryStates(cleanedStories);
-  const readyStories = deduplicateNewsStories(onlyCompletedStories(cleanedStories, summaryStates));
   const displayCandidates = isFirstBatch ? readyStories.slice(0, 20) : selectAcrossPublishers(readyStories, 500, 2);
   const visibleStories = deduplicateNewsStories(cleanNewsStories(enrich(displayCandidates))).filter(story =>
     typeof (story as {aiSummary?: string}).aiSummary === "string"
