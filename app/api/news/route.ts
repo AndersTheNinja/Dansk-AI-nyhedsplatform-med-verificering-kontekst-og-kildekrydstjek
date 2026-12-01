@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { auditNewsStories, deduplicateNewsStories } from "@/lib/news-quality";
 import { auditCurrentImageLinks } from "@/lib/image-health";
-import { getLiveStories, cleanNewsStories, addPublisherFeaturedImages, loadPublisherArticleEnricher } from "@/lib/live-news";
+import { getLiveStories, cleanNewsStories, loadPublisherArticleEnricher } from "@/lib/live-news";
 import { getNewsSnapshot, getRecentStoredNewsCandidates, combineNewsCandidates, getVisibleArchiveCount } from "@/lib/news-store";
 import { getSummaryStates, onlyCompletedStories } from "@/lib/ready-summaries";
 import { selectAcrossPublishers } from "@/lib/media-publishers";
@@ -39,6 +39,47 @@ function limitPublicYExcerpt(story: Awaited<ReturnType<typeof getLiveStories>>[n
   return { ...story, summary: words.slice(0, 100).join(" ") + " …" };
 }
 
+// Share completed public feed preparation across concurrent visitors. The
+// collector never uses this cache, and errors/degraded publisher feeds are not cached.
+async function preparePublishedFeed(isFirstBatch: boolean) {
+  const snapshot = await getNewsSnapshot();
+  if (!snapshot) return null;
+  const [storedStories, enrich, archiveCount] = await Promise.all([
+    isFirstBatch ? Promise.resolve([]) : getRecentStoredNewsCandidates(500),
+    loadPublisherArticleEnricher(),
+    getVisibleArchiveCount()
+  ]);
+  const cleanedStories = cleanNewsStories(combineNewsCandidates(snapshot.stories, storedStories, 500));
+  const summaryStates = await getSummaryStates(cleanedStories);
+  const readyStories = deduplicateNewsStories(onlyCompletedStories(cleanedStories, summaryStates));
+  const displayCandidates = isFirstBatch ? readyStories.slice(0, 20) : selectAcrossPublishers(readyStories, 500, 2);
+  const visibleStories = deduplicateNewsStories(cleanNewsStories(enrich(displayCandidates))).filter(story =>
+    typeof (story as {aiSummary?: string}).aiSummary === "string"
+  ).sort((a, b) => {
+    const at = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+    const bt = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+    return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
+  });
+  if (!visibleStories.length) throw new Error("Snapshot has no publication-ready stories");
+  return { ...snapshot, stories: visibleStories, availableStories: Math.min(500, visibleStories.length),
+    totalCount: Math.max(archiveCount, visibleStories.length) };
+}
+type PublishedFeed = NonNullable<Awaited<ReturnType<typeof preparePublishedFeed>>>;
+const publishedFeeds = new Map<boolean, { value: PublishedFeed; expires: number }>();
+const publishedInFlight = new Map<boolean, Promise<PublishedFeed | null>>();
+async function readPublishedFeed(firstBatch: boolean) {
+  const cached = publishedFeeds.get(firstBatch);
+  if (cached && Date.now() < cached.expires && Date.now() - Date.parse(cached.value.generatedAt) <= 20 * 60_000) return cached.value;
+  const running = publishedInFlight.get(firstBatch);
+  if (running) return running;
+  const request = preparePublishedFeed(firstBatch).then(value => {
+    if (value) publishedFeeds.set(firstBatch, { value, expires: Date.now() + 15_000 });
+    return value;
+  }).finally(() => publishedInFlight.delete(firstBatch));
+  publishedInFlight.set(firstBatch, request);
+  return request;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const requestedLimit = Number(req.nextUrl.searchParams.get("limit"));
@@ -50,48 +91,16 @@ export async function GET(req: NextRequest) {
     const isCollector = collectorMode === "scheduled" || isFastCollector;
     if (!isCollector) {
       const isFirstBatch = wantsFast && requestedLimit > 0 && requestedLimit <= 20;
-      // The first batch needs both lookups, but neither depends on the other.
-      const firstBatchEnricher = isFirstBatch ? loadPublisherArticleEnricher() : null;
-      const snapshot = await getNewsSnapshot();
-      if (snapshot) {
-        try {
-        const storedStories = isFirstBatch ? [] : await getRecentStoredNewsCandidates(500);
-        const cleanedStories = cleanNewsStories(combineNewsCandidates(snapshot.stories, storedStories, 500));
-        // Publication gate: no article goes to visitors without a completed
-        // AI summary already stored in the shared database.
-        const summaryStates = await getSummaryStates(cleanedStories);
-        const readyStories = deduplicateNewsStories(onlyCompletedStories(cleanedStories, summaryStates));
-        // Publish only articles with a completed, stored AI summary.
-        // Never surface archive-only headlines as a replacement for AI text.
-        // Preserve at least two AI-ready articles from each available publisher
-        // before filling the remaining 500 slots with the freshest stories.
-        const displayStories = selectAcrossPublishers(readyStories, 500, 2);
-        // Enrich only the already-published stories, never hundreds of pending
-        // articles, which also speeds up the first five news cards.
-        const displayCandidates = isFirstBatch ? readyStories.slice(0, 20) : displayStories;
-        const enrichedStories = firstBatchEnricher
-          ? (await firstBatchEnricher)(displayCandidates)
-          : await addPublisherFeaturedImages(displayCandidates);
-        const visibleStories = deduplicateNewsStories(cleanNewsStories(enrichedStories)).filter(story =>
-          typeof (story as {aiSummary?: string}).aiSummary === "string"
-        ).sort((a, b) => {
-          const at = a.publishedAt ? Date.parse(a.publishedAt) : 0;
-          const bt = b.publishedAt ? Date.parse(b.publishedAt) : 0;
-          return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
-        });
-        if (!visibleStories.length) throw new Error("Snapshot has no publication-ready stories");
-        const archiveCount = await getVisibleArchiveCount();
-        const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
-          ? Math.min(Math.floor(requestedLimit), 500, visibleStories.length)
-          : Math.min(500, visibleStories.length);
-        return NextResponse.json({
-          ...snapshot,
-          stories: visibleStories.slice(0, limit).map(limitPublicYExcerpt),
-          availableStories: Math.min(500, visibleStories.length),
-          totalCount: Math.max(archiveCount, visibleStories.length)
-        }, { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } });
-        } catch (error) { console.warn("Snapshot summary lookup unavailable; using publisher feed fallback", error); }
-      }
+      try {
+        const feed = await readPublishedFeed(isFirstBatch);
+        if (feed) {
+          const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+            ? Math.min(Math.floor(requestedLimit), 500, feed.stories.length)
+            : Math.min(500, feed.stories.length);
+          return NextResponse.json({ ...feed, stories: feed.stories.slice(0, limit).map(limitPublicYExcerpt) },
+            { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } });
+        }
+      } catch (error) { console.warn("Snapshot summary lookup unavailable; using publisher feed fallback", error); }
     }
     // Degraded mode: Supabase may time out even while Railway is healthy.
     // Never block the entire homepage on a failed database lookup. Use short,
