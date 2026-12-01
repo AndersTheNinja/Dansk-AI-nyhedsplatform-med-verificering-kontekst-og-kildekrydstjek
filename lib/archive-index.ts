@@ -7,11 +7,11 @@ export type ArchiveRow = {
   source_method?: string; mentions?: string[]; person_match?: boolean; anders_only?: boolean;
 };
 export type RawArchivePage = { rows: ArchiveRow[]; totalMatches?: number | null };
-export type ReadArchivePage = (topics: string[], offset: number, asOf: string, count: boolean) => Promise<RawArchivePage>;
+export type ReadArchivePage = (topics: string[], offset: number, asOf: string, count: boolean, media?: string[]) => Promise<RawArchivePage>;
 type IndexedRecord = { id: string; fingerprint: string; row: ArchiveRow | null; bytes: number };
-type IndexStats = { read: number; reclassified: number; reused: number; mode: "full" | "incremental" };
+type IndexStats = { read: number; reclassified: number; reused: number; mode: "full" | "incremental"; fullPartitions: number; incrementalPartitions: number; fallback: string };
 export type ArchiveIndex = { asOf: string; completedAt: number; rows: ArchiveRow[]; bytes: number;
-  streams: IndexedRecord[][]; fullAt: number; auditOffset: number; stats: IndexStats };
+  streams: IndexedRecord[][]; fullAt: number; auditOffset: number; auditOffsets?: number[]; partitionKeys?: string[]; stats: IndexStats };
 
 function compare(a: ArchiveRow,b: ArchiveRow) {
   const date = (x: ArchiveRow) => x.published_at ? Date.parse(x.published_at) : -Infinity;
@@ -36,7 +36,6 @@ function compact(row: ArchiveRow): ArchiveRow | null {
     source_method: row.source_method, mentions: row.mentions, person_match: row.person_match, anders_only: row.anders_only };
 }
 
-const streams = [[], ["ANDERS W."]];
 const fingerprint = (row: ArchiveRow) => createHash("sha256").update(JSON.stringify([
   row.id,row.title,row.canonical_url,row.media,row.category,row.teaser,row.published_at,
   row.source_method,row.mentions,row.person_match,row.anders_only
@@ -45,7 +44,7 @@ class RefreshMismatch extends Error {}
 type BuildOptions = {
   maxBytes?: number; maxRows?: number; deadlineMs?: number; pageSize?: number;
   pause?: () => Promise<void>; now?: () => number; previous?: ArchiveIndex;
-  headRows?: number; maxHeadRows?: number; auditRows?: number; fullIntervalMs?: number;
+  headRows?: number; maxHeadRows?: number; auditRows?: number; fullIntervalMs?: number; mediaPartitions?: string[];
 };
 
 /** Reuse classified objects by content hash. A recent prefix and rotating
@@ -54,18 +53,25 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
   maxBytes = 32 * 1024 * 1024, maxRows = 40000, deadlineMs = 360000,
   pageSize = 40, pause = () => new Promise<void>(resolve => setTimeout(resolve,50)),
   now = Date.now, previous, headRows = 160, maxHeadRows = 800, auditRows = 400,
-  fullIntervalMs = 6 * 60 * 60 * 1000
+  fullIntervalMs = 6 * 60 * 60 * 1000, mediaPartitions = []
 }: BuildOptions = {}): Promise<ArchiveIndex> {
   const start = now();
-  const stats: IndexStats = { read: 0, reclassified: 0, reused: 0, mode: "full" };
-  const oldMaps = streams.map((_,i)=>new Map(previous?.streams[i].map(r=>[r.id,r]) || []));
+  const stats: IndexStats = { read: 0, reclassified: 0, reused: 0, mode: "full", fullPartitions: 0, incrementalPartitions: 0, fallback: "none" };
+  // The SQL RPCs support a publisher filter. Partition the ordinary stream so
+  // a late insertion/deletion can invalidate only the affected publisher.
+  // Keep the separate person-only stream and all snapshot guarantees.
+  const streams = [...(mediaPartitions.length ? [...new Set(mediaPartitions)].map(media=>({topics: [] as string[], media:[media], person:false})) :
+    [{topics: [] as string[], media: [] as string[], person:false}]), {topics:["ANDERS W."],media:[] as string[],person:true}];
+  const partitionKeys = streams.map(s=>s.person ? "person" : JSON.stringify(s.media));
+  if (previous && JSON.stringify(previous.partitionKeys ?? ["[]","person"]) !== JSON.stringify(partitionKeys)) previous=undefined;
+  const oldMaps = streams.map((_,i)=>new Map(previous?.streams[i]?.map(r=>[r.id,r]) || []));
   const record = (raw: ArchiveRow, stream: number): IndexedRecord => {
     if (!raw || typeof raw.title !== "string" || typeof raw.canonical_url !== "string" ||
         typeof raw.media !== "string" || (typeof raw.id !== "string" && typeof raw.id !== "number")) throw new Error("Invalid archive row");
     const id = String(raw.id), hash = fingerprint(raw), old = oldMaps[stream].get(id);
     if (old?.fingerprint === hash) { stats.reused++; return old; }
     stats.reclassified++;
-    const row = stream && !(raw.anders_only && raw.person_match) ? null : compact(raw);
+    const row = streams[stream].person && !(raw.anders_only && raw.person_match) ? null : compact(raw);
     return { id, fingerprint: hash, row, bytes: Buffer.byteLength(JSON.stringify(row),"utf8") + 128 };
   };
   async function page(stream: number, offset: number, count: boolean) {
@@ -73,7 +79,7 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
     let result: RawArchivePage | undefined;
     for (let attempt=0;attempt<3;attempt++) {
       if (now()-start > deadlineMs) throw new Error("Archive index build exceeded deadline");
-      try { result=await read(streams[stream],offset,asOf,count);break; }
+      try { result=await read(streams[stream].topics,offset,asOf,count,streams[stream].media);break; }
       catch(error) {
         if(attempt===2) {
           const code = error && typeof error==="object" && "code" in error && typeof error.code==="string" && /^[A-Z0-9]{5}$/.test(error.code) ? error.code : "unavailable";
@@ -83,7 +89,7 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
       }
     }
     if(!result) throw new Error("Archive index page read unavailable");
-    if (!Array.isArray(result.rows) || result.rows.length > pageSize+1) throw new Error("Invalid archive index page");
+    if (!Array.isArray(result.rows) || result.rows.length > pageSize+1 || (streams[stream].media.length && result.rows.some(row=>!row || !streams[stream].media.includes(row.media)))) throw new Error("Invalid archive index page");
     stats.read += result.rows.length;
     if (count && (!Number.isSafeInteger(result.totalMatches) || result.totalMatches! < 0 || result.totalMatches! > maxRows))
       throw new Error("Archive index count unavailable or exceeds memory policy");
@@ -127,14 +133,14 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
     validate(result,first.totalMatches!);
     return result;
   }
-  async function refresh(old: IndexedRecord[]): Promise<{records:IndexedRecord[];auditOffset:number}> {
-    const first=await page(0,0,true), total=first.totalMatches!;
+  async function refresh(stream: number, old: IndexedRecord[]): Promise<{records:IndexedRecord[];auditOffset:number}> {
+    const first=await page(stream,0,true), total=first.totalMatches!;
     const oldPositions=new Map(old.map((r,i)=>[r.id,i]));
     let current=first, prefix:IndexedRecord[]=[];
     const minimum=Math.max(pageSize,headRows);
     let joined=false;
     for (;;) {
-      prefix.push(...current.rows.slice(0,pageSize).map(raw=>record(raw,0)));
+      prefix.push(...current.rows.slice(0,pageSize).map(raw=>record(raw,stream)));
       if(current.rows.length<=pageSize) { joined=true;break; }
       const last=prefix[prefix.length-1], pos=oldPositions.get(last.id);
       // Only splice where the known suffix length agrees with the fresh count,
@@ -144,42 +150,56 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
         prefix=prefix.concat(old.slice(pos+1));joined=true;break;
       }
       if(prefix.length>=maxHeadRows || prefix.length>=total) break;
-      await pause();current=await page(0,prefix.length,false);
+      await pause();current=await page(stream,prefix.length,false);
     }
     if(!joined) throw new RefreshMismatch("Recent prefix could not be reconciled");
     validate(prefix,total);
     // Rotate through historical pages, comparing the complete content of each
     // row. Structural changes away from the head trigger a full reconciliation.
-    let audit=Math.max(minimum,previous?.auditOffset??minimum);
+    let audit=Math.max(minimum,previous?.auditOffsets?.[stream]??(stream===0?previous?.auditOffset:undefined)??minimum);
     if(audit>=total) audit=minimum;
     const stop=Math.min(total,audit+auditRows);
     for(;audit<stop;audit+=pageSize) {
       await pause();
-      const historical=await page(0,audit,false), expected=prefix.slice(audit,audit+pageSize+1);
+      const historical=await page(stream,audit,false), expected=prefix.slice(audit,audit+pageSize+1);
       if(historical.rows.length!==expected.length || historical.rows.some((r,i)=>String(r.id)!==expected[i].id))
         throw new RefreshMismatch("Historical archive structure changed");
-      for(let i=0;i<Math.min(pageSize,historical.rows.length);i++) prefix[audit+i]=record(historical.rows[i],0);
+      for(let i=0;i<Math.min(pageSize,historical.rows.length);i++) prefix[audit+i]=record(historical.rows[i],stream);
     }
-    reconcileHead(first,await page(0,0,true),prefix,0);
+    reconcileHead(first,await page(stream,0,true),prefix,stream);
     validate(prefix,total);
     return {records:prefix,auditOffset:audit>=total?minimum:audit};
   }
 
-  let ordinary:IndexedRecord[], auditOffset=headRows, fullAt=start;
-  if(previous && start-previous.fullAt<fullIntervalMs) {
-    try {
-      const refreshed=await refresh(previous.streams[0]);
-      ordinary=refreshed.records;auditOffset=refreshed.auditOffset;fullAt=previous.fullAt;stats.mode="incremental";
-    } catch(error) {
-      if(!(error instanceof RefreshMismatch)) throw error;
-      ordinary=await full(0);
+  const records: IndexedRecord[][] = [], auditOffsets: number[] = [];
+  const periodicFull = !previous || start-previous.fullAt>=fullIntervalMs;
+  const fullAt = periodicFull ? start : previous!.fullAt;
+  const fallbackReasons=new Set<string>();
+  for(let stream=0;stream<streams.length-1;stream++) {
+    let partition:IndexedRecord[] | undefined, auditOffset=headRows;
+    if(!periodicFull && previous) {
+      try {
+        const refreshed=await refresh(stream,previous.streams[stream]);
+        partition=refreshed.records;auditOffset=refreshed.auditOffset;
+        // An empty publisher is not evidence that incremental reuse worked.
+        if(previous.streams[stream].length && partition.length) stats.incrementalPartitions++;
+      } catch(error) {
+        if(!(error instanceof RefreshMismatch)) throw error;
+        fallbackReasons.add(/prefix/.test(error.message)?"prefix":/Historical/.test(error.message)?"audit":"validation");
+      }
     }
-  } else ordinary=await full(0);
-  // Small separate person stream is always reconciled; unchanged rows reuse
-  // fingerprints, and person-only restrictions remain intact.
-  const person=await full(1), rows=new Map<string,ArchiveRow>();
+    if(!partition) { partition=await full(stream);stats.fullPartitions++; }
+    records.push(partition);auditOffsets.push(auditOffset);
+  }
+  stats.mode=stats.incrementalPartitions>0?"incremental":"full";
+  stats.fallback=[...fallbackReasons].sort().join(",")||"none";
+  // A small person stream is always reconciled; ordinary person matches are
+  // already present in publisher partitions and remain excluded here.
+  const person=await full(streams.length-1);
+  records.push(person);
+  const rows=new Map<string,ArchiveRow>();
   let bytes=0;
-  for(const entry of [...ordinary,...person]) {
+  for(const entry of records.flat()) {
     bytes+=entry.bytes;
     if(bytes>maxBytes || rows.size>=maxRows) throw new Error("Archive index exceeds memory policy");
     if(!entry.row) continue;
@@ -187,7 +207,7 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
     rows.set(entry.id,entry.row);
   }
   return {asOf,completedAt:now(),rows:[...rows.values()].sort(compare),bytes,
-    streams:[ordinary,person],fullAt,auditOffset,stats};
+    streams:records,fullAt,auditOffset:auditOffsets[0]??headRows,auditOffsets,partitionKeys,stats};
 }
 
 export function searchArchiveIndex(index: ArchiveIndex, topics: string[], media: string[], offset: number, limit: number) {
@@ -238,6 +258,11 @@ export class ArchiveIndexStore {
       failure: this.lastFailure,
       mode: latest?.stats.mode ?? "none"
     };
+  }
+  refreshMetrics() {
+    const stats=this.snapshots[0]?.stats;
+    return {read:stats?.read??0,reclassified:stats?.reclassified??0,reused:stats?.reused??0,
+      fullPartitions:stats?.fullPartitions??0,incrementalPartitions:stats?.incrementalPartitions??0,fallback:stats?.fallback??"none"};
   }
   private scheduleNext(read: ReadArchivePage, delayMs: number) {
     if (this.scheduled) return;
