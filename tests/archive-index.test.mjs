@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildArchiveIndex, searchArchiveIndex } from "../lib/archive-index.ts";
+import { ArchiveIndexStore, buildArchiveIndex, searchArchiveIndex } from "../lib/archive-index.ts";
 
 const row=(id,title,media="Berlingske",extra={})=>({id,title,canonical_url:"https://berlingske.dk/danmark/"+id,media,category:"Danmark",teaser:"",published_at:"2026-11-01T12:00:00Z",...extra});
 const base=[row(8,"Virksomhed øger omsætningen"),row(7,"Dagens quiz: test din viden"),row(6,"ChatGPT lancerer teknologi","DR"),row(4,"Aarhus borgmester", "Berlingske",{person_match:true}),row(3,"Dansk togtrafik"),row(1,"Bank øger resultatet","Børsen")];
@@ -107,4 +107,58 @@ test("transient page read is retried and persistent failure includes safe locati
   assert.equal(index.rows.length,6);
   assert.equal(attempts,2);
   await assert.rejects(buildArchiveIndex(async()=>{throw new Error("sensitive details")},"s",options),/stream=0 offset=0 code=unavailable/);
+});
+
+
+test("store refreshes on its own timer, retains a usable snapshot and reports refresh mode",async()=>{
+  let now=Date.parse("2026-12-01T10:00:00Z");
+  const scheduled=[], builds=[];
+  const store=new ArchiveIndexStore({
+    now:()=>now,
+    schedule:(callback,delay)=>scheduled.push({callback,delay}),
+    build:async(reader,asOf,opts)=>{
+      builds.push(asOf);
+      return buildArchiveIndex(reader,asOf,{...opts,...options,headRows:2,maxHeadRows:6,auditRows:2});
+    }
+  });
+  assert.equal(store.diagnostics().state,"cold");
+  const first=store.warm(read);
+  assert.equal(store.diagnostics().state,"building");
+  assert.equal(store.warm(read),first);
+  await first;
+  const old=store.current();
+  assert.equal(store.diagnostics().mode,"full");
+  assert.equal(scheduled.length,1);
+  assert.equal(scheduled[0].delay,180000);
+  now+=scheduled[0].delay;
+  scheduled.shift().callback();
+  assert.equal(store.diagnostics().state,"refreshing");
+  assert.equal(store.current(),old);
+  await store.warm(read);
+  assert.equal(builds.length,2);
+  assert.equal(store.diagnostics().mode,"incremental");
+  assert.notEqual(store.current().asOf,old.asOf);
+  assert.equal(store.get(old.asOf),old);
+  assert.equal(scheduled.length,1);
+});
+test("store retries failed builds automatically and exposes only a safe failure category",async()=>{
+  let now=Date.parse("2026-12-01T10:00:00Z"), attempts=0;
+  const scheduled=[];
+  const store=new ArchiveIndexStore({
+    now:()=>now, schedule:(callback,delay)=>scheduled.push({callback,delay}),
+    build:async(reader,asOf,opts)=>{
+      if(++attempts===1)throw new Error("Archive index build exceeded deadline");
+      return buildArchiveIndex(reader,asOf,{...opts,...options});
+    }
+  });
+  await store.warm(read);
+  assert.deepEqual(store.diagnostics(),{state:"retrying",failure:"deadline",mode:"none"});
+  assert.equal(scheduled.length,1);
+  assert.equal(scheduled[0].delay,120000);
+  now+=scheduled[0].delay;
+  scheduled.shift().callback();
+  await store.warm(read);
+  assert.deepEqual(store.diagnostics(),{state:"ready",failure:"none",mode:"full"});
+  assert.equal(attempts,2);
+  assert.equal(scheduled.length,1);
 });

@@ -189,7 +189,10 @@ export async function GET(req: NextRequest) {
     });
     return { body: JSON.stringify({ stories, asOf, totalMatches, nextOffset: hasMore ? offset + scanned : null, databaseMode, classificationPending: databaseMode !== "editorial" && databaseMode !== "application" && topics.some(topic => topic !== "ANDERS W.") }), cacheable: summaryLookupOk && totalMatches !== null };
     });
-    return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS" } });
+    const indexStatus = archiveIndex.diagnostics();
+    return new NextResponse(cached.body, { headers: { ...NO_CACHE, "Content-Type": "application/json; charset=utf-8", "X-Archive-Cache": cached.hit ? "HIT" : "MISS",
+      "X-Archive-Index-State": indexStatus.state, "X-Archive-Index-Refresh": indexStatus.mode,
+      "X-Archive-Index-Failure": indexStatus.failure } });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });
