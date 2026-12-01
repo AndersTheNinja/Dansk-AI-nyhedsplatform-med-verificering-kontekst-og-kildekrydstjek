@@ -76,6 +76,7 @@ test("the first batch starts the snapshot and metadata reads together and preser
  const newer = { id: "newer", publishedAt: "2026-10-28T18:00:00Z", summary: yExcerpt, sources: [{ url: "https://y.dk/story" }] };
  const placeholder = { id: "placeholder", publishedAt: "2026-10-28T19:00:00Z" };
  const stories = [older, placeholder, newer];
+ const generatedAt = new Date().toISOString();
  const calls = [];
  const enrich = entries => entries.map(story => ({ ...story, imageUrl: "https://example.com/article.jpg" }));
  let finishMetadata;
@@ -108,7 +109,7 @@ test("the first batch starts the snapshot and metadata reads together and preser
    getVisibleArchiveCount: async () => 200,
    getNewsSnapshot: async () => {
     calls.push("snapshot");
-    return { stories, totalCount: 200, availableStories: 3 };
+    return { stories, totalCount: 200, availableStories: 3, generatedAt };
    },
   },
  };
@@ -119,9 +120,15 @@ test("the first batch starts the snapshot and metadata reads together and preser
  const request = query => ({ nextUrl: new URL(query, "https://example.com/api/news") });
 
  const firstRequest = exports.GET(request("?fast=1&limit=1"));
+ const concurrentRequest = exports.GET(request("?fast=1&limit=2"));
  assert.deepEqual(calls, ["metadata", "snapshot"]);
  finishMetadata(enrich);
  const firstBatch = await firstRequest;
+ const concurrentBatch = await concurrentRequest;
+ assert.equal(concurrentBatch.stories.length, 2);
+ assert.deepEqual(calls, ["metadata", "snapshot"]);
+ assert.deepEqual(await exports.GET(request("?fast=1&limit=1")), firstBatch);
+ assert.deepEqual(calls, ["metadata", "snapshot"]);
  assert.equal(firstBatch.totalCount, 200);
  assert.equal(firstBatch.availableStories, 2);
  assert.equal(firstBatch.stories.length, 1);
