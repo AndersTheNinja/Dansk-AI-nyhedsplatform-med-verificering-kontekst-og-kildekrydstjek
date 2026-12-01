@@ -7,19 +7,20 @@ async function query(params){
  const response=await fetch(origin+"/api/news/archive?"+new URLSearchParams(params),{signal:AbortSignal.timeout(20000),cache:"no-store"});
  assert.equal(response.status,200);
  const data=await response.json();
+ data.indexDiagnostics={state:response.headers.get("x-archive-index-state"),refresh:response.headers.get("x-archive-index-refresh"),failure:response.headers.get("x-archive-index-failure")};
  assert.ok(Array.isArray(data.stories));
- console.log("LIVE",JSON.stringify({params,mode:data.databaseMode,count:data.totalMatches,returned:data.stories.length,asOf:data.asOf,nextOffset:data.nextOffset,ms:Math.round(performance.now()-start)}));
+ console.log("LIVE",JSON.stringify({params,mode:data.databaseMode,count:data.totalMatches,returned:data.stories.length,asOf:data.asOf,nextOffset:data.nextOffset,ms:Math.round(performance.now()-start),index:data.indexDiagnostics}));
  return data;
 }
 const filters={topic:"Erhverv",media:"Berlingske"};
 test("production read-only archive smoke and refresh", {timeout: 900000}, async()=>{
  let initial;
- for(let i=0;i<20;i++){
+ for(let i=0;i<30;i++){
    try{
      const mediaOnly=await query({media:"Berlingske"});
-     if(mediaOnly.databaseMode==="application"){
+     if(mediaOnly.databaseMode==="application" && mediaOnly.indexDiagnostics.state){
        const d=await query(filters);
-       if(d.databaseMode==="application"){initial=d;break;}
+       if(d.databaseMode==="application" && d.indexDiagnostics.state){initial=d;break;}
      }
    }
    catch(e){console.log("LIVE attempt",i,String(e));}
@@ -68,13 +69,17 @@ test("production read-only archive smoke and refresh", {timeout: 900000}, async(
    if(params.includes("fast="))assert.equal(feed.stories.length,5);
   }
  }
+ // The store should refresh even while this smoke test sends no archive traffic.
+ console.log("LIVE IDLE START", JSON.stringify({asOf:initial.asOf,index:initial.indexDiagnostics}));
+ await delay(240000);
  let updated;
- for(let i=0;i<12;i++){
-  await delay(20000);
+ for(let i=0;i<10;i++){
   const d=await query(filters);
-  assert.equal(d.databaseMode,"application");
-  if(d.asOf!==initial.asOf){updated=d;break;}
+  if(d.databaseMode==="application" && d.asOf!==initial.asOf && d.indexDiagnostics.refresh==="incremental"){updated=d;break;}
+  await delay(20000);
  }
- assert.ok(updated,"No refreshed snapshot observed");
+ assert.ok(updated,"No refreshed incremental snapshot observed");
+ assert.equal(updated.indexDiagnostics.failure,"none");
+ console.log("LIVE REFRESH",JSON.stringify({initial:initial.asOf,updated:updated.asOf,index:updated.indexDiagnostics}));
  console.log("LIVE PASS: application index, counts, filters, pagination, refreshed snapshot");
 });
