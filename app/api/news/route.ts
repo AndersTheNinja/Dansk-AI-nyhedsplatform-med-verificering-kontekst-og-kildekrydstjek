@@ -42,6 +42,8 @@ function limitPublicYExcerpt(story: Awaited<ReturnType<typeof getLiveStories>>[n
 // Share completed public feed preparation across concurrent visitors. The
 // collector never uses this cache, and errors/degraded publisher feeds are not cached.
 async function preparePublishedFeed(isFirstBatch: boolean) {
+  // Preserve first-paint concurrency: metadata and snapshot start together.
+  const firstBatchEnricher = isFirstBatch ? loadPublisherArticleEnricher() : null;
   const snapshot = await getNewsSnapshot();
   if (!snapshot) return null;
   const [readyStories, enrich, archiveCount] = await Promise.all([
@@ -50,7 +52,7 @@ async function preparePublishedFeed(isFirstBatch: boolean) {
       const cleanedStories = cleanNewsStories(combineNewsCandidates(snapshot.stories, storedStories, 500));
       return deduplicateNewsStories(onlyCompletedStories(cleanedStories, await getSummaryStates(cleanedStories)));
     })(),
-    loadPublisherArticleEnricher(),
+    firstBatchEnricher ?? loadPublisherArticleEnricher(),
     getVisibleArchiveCount()
   ]);
   const displayCandidates = isFirstBatch ? readyStories.slice(0, 20) : selectAcrossPublishers(readyStories, 500, 2);
