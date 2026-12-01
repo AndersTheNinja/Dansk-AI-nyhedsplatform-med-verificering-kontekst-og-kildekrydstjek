@@ -162,3 +162,51 @@ test("store retries failed builds automatically and exposes only a safe failure 
   assert.equal(attempts,2);
   assert.equal(scheduled.length,1);
 });
+
+
+test("publisher partition reconciliation rebuilds only the publisher with a late insertion",async()=>{
+  let data=Array.from({length:60},(_,i)=>row(120-i,"Dansk nyhed "+i,"Berlingske"))
+    .concat(Array.from({length:60},(_,i)=>row(60-i,"Dansk nyhed "+i,"DR")));
+  const calls=[];
+  const reader=async(t,o,a,count,media=[])=>{
+    calls.push({media:media[0],offset:o});
+    const all=t.length?[]:data.filter(r=>!media.length||media.includes(r.media));
+    return {rows:all.slice(o,o+3),...(count?{totalMatches:all.length}:{})};
+  };
+  const opts={...options,mediaPartitions:["Berlingske","DR"],headRows:4,maxHeadRows:8,auditRows:4};
+  const initial=await buildArchiveIndex(reader,"first",opts);
+  assert.equal(initial.rows.length,120);
+  assert.equal(initial.stats.fullPartitions,2);
+  const old=initial.rows.find(r=>r.id===15);
+  data.splice(40,0,row(121,"Historisk tilføjelse","Berlingske"));
+  data=data.map(r=>r.id===60?{...r,title:"ChatGPT nyhed"}:r);
+  calls.length=0;
+  const next=await buildArchiveIndex(reader,"second",{...opts,previous:initial});
+  assert.equal(next.stats.mode,"incremental");
+  assert.equal(next.stats.fullPartitions,1);
+  assert.equal(next.stats.incrementalPartitions,1);
+  assert.equal(next.stats.fallback,"prefix");
+  assert.equal(next.rows.length,121);
+  assert.equal(next.rows.find(r=>r.id===15),old);
+  assert.equal(next.rows.find(r=>r.id===60).category,"AI/Tech");
+  assert.equal(searchArchiveIndex(next,[],["DR"],0,100).totalMatches,60);
+  assert.equal(searchArchiveIndex(next,[],["Berlingske"],0,100).totalMatches,61);
+  assert.ok(calls.filter(c=>c.media==="DR").every(c=>c.offset<10));
+  assert.equal(initial.rows.length,120);
+  const third=await buildArchiveIndex(reader,"third",{...opts,previous:next});
+  assert.equal(third.stats.fullPartitions,0);
+  assert.equal(third.stats.incrementalPartitions,2);
+  assert.equal(third.stats.fallback,"none");
+  assert.ok(third.stats.read<next.stats.read);
+});
+test("publisher partitions reject wrong-media rows and preserve special person visibility",async()=>{
+  const opts={...options,mediaPartitions:["DR","Berlingske","Børsen"]};
+  const reader=async(t,o,a,count,media=[])=>{
+    const all=t.length?special:base.filter(r=>media.includes(r.media));
+    return {rows:all.slice(o,o+3),...(count?{totalMatches:all.length}:{})};
+  };
+  const index=await buildArchiveIndex(reader,"first",opts);
+  assert.deepEqual(searchArchiveIndex(index,[],[],0,40).rows.map(r=>r.id),[8,6,4,3,1]);
+  assert.deepEqual(searchArchiveIndex(index,["ANDERS W."],[],0,40).rows.map(r=>r.id),[9,4]);
+  await assert.rejects(buildArchiveIndex(async(t,o,a,count,media)=>({rows:[row(4,"Dansk nyhed","DR")],totalMatches:1}),"s",{...opts,mediaPartitions:["Berlingske"]}),/Invalid archive index page/);
+});
