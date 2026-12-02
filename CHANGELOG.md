@@ -4,8 +4,9 @@ Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde co
 
 ## 2026-12-02 – fjern arkivets progressbar
 - UI-02/T01: ejer ønsker at fjerne den vedvarende progressbar. Den viser rå rækker hentet til klienten, ikke søgeindeksets opbygning, og står ofte lavt ved efterspørgselsstyret paginering. Fjern procent, grafisk bar og indlæst/total-tekst. Bevar 'X fundet.', søge-/indlæsningsstatus når relevant, fejl, nulstilling og Vis flere-knappen. Ingen ændring af arkiv-API, database, cursor, cache, filtre eller deduplikering. Indledende logo-loading uændret.
-- Opdater desktop/mobil regression: ingen progressbar, uændret total, ingen automatisk fuld indlæsning, næste side efter klik, terminal knap væk og cachegenbrug. CI/deploy/live afventes.
-- Næste skridt: grøn CI, merge, Railway-deploy og visuel kontrol på mobil/desktop.
+- #83: CI 46958114378: 154/154 bestået, 0 fejl; desktop/mobil, PostgreSQL og build 46958114637 bestået. Build loggede Next.js-advarsel om dynamisk API under statisk rendering, men bestod. Merged a7212f8d, Railway deploy 067b15a6-8171-47d0-a5a2-7be8275a8db0 SUCCESS kl. 21.17 CET, web online uden fejl.
+- #84 isoleret live-browserkontrol (må ikke merges), Actions 46961698100/job 143751231796: PASS desktop (1440×900) kl. 21.18.19 og mobil (390×844) kl. 21.18.20 CET mod https://øl.dk. Begge: 19.461 fundet., 0 progressbars, ingen procent/indlæst-tekst, synlig overskrift og Vis flere-knap. Screenshot-artefakt 15649781834. Ingen produktionsdata ændret.
+- Næste skridt: kontrollér den daglige produktionsaudit #82 og fortsæt med næste ejerprioritet. Denne UI-ændring er verificeret færdig.
 
 ## 2026-12-02 – #81 CI verificeret; permanent produktionsprocedure
 - GitHub Actions 46946984828, job 143697937881, 19:04:54 UTC: 155/155 tests bestået, 0 fejl; live snapshot 19:01:25 UTC, 19.379 rækker gennemgået, 860 samme-medie-versioner skjult, 19.374 rå offentlige fund; 386 Berlingske-kort over 3 portioner, præcis én elnetartikel (12.43 CET) og CO2-artikel (09.47 CET). Svartider 477/353/330/322 ms. Build 46946984864 også success. Senere direkte måling er registreret nedenfor (19.393/862). Den tidligere manglende workflow-liste var midlertidig; præcis årsag til forsinkelse kan ikke dokumenteres. Ingen fejl i #80 påvist.
