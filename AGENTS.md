@@ -23,3 +23,7 @@ GitHub er projektets primære, versionsstyrede hukommelse; chatbeskeder er ikke 
 
 ## Databasemigreringer
 - Følg `scripts/railway/MIGRATIONS.md`. Append nye, særskilt testede migrationer; ændr ikke allerede registrerede SQL-filer. Brug kun godkendt migrationsrolle med eksplicit credential og kontroller ledger, rollback og produktionens faktiske version. CI benytter isoleret fixture.
+
+## Ejerens faste opfølgningsregel (2026-12-02)
+- Afslut hver ØL.dk-status, undersøgelse og rettelse med et konkret anbefalet næste skridt; hvis intet udestår, foreslå relevant kontrol eller vedligeholdelse. Angiv tydeligt, om næste skridt er udført eller blot foreslået.
+- Registrér løbende alle ændringer, beslutninger, fejlårsager, testresultater, fejlslagne forsøg og udestående opgaver i den fælles GitHub-projekthukommelse. Ingen færdigmelding uden opdateret dokumentation; ingen gæt om live-status. Læs historikken ved nye chats og opgaver.
