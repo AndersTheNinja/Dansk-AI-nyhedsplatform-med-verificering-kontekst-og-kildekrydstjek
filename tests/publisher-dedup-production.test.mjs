@@ -57,3 +57,4 @@ test("production read-only publisher-version audit and exact Berlingske screensh
  assert.equal(separate.length,1,"Independent CO2 story must remain");
  console.log("LIVE PASS: publisher-version snapshot audit and exact screenshot case");
 });
+// Isolated production check: never merge this network-dependent test into main.
