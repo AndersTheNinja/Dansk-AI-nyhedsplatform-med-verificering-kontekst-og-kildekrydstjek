@@ -50,3 +50,7 @@ Kørselsresultater skal ses i GitHub Actions; etablering af workflow er ikke bev
 - Begrænsninger / udestående fejl:
 
 Brug eksplicit **bestået**, **fejlet**, **ikke kørt** eller **ikke relevant**. Ingen bestået-markering uden evidens. Menufejlen rapporteret 29. november er åben i denne baseline; T01 prioriteres ved rettelse.
+
+## Produktionsaudit (separat fra regression)
+- T06/DOC-01: #81 Actions 46946984828, job 143697937881, 155/155, 19.379 gennemgået/860 skjult, præcis Berlingske-case bestået. Senere direkte snapshot 19.393/862. 
+- `.github/workflows/oel-production-audit.yml` → `scripts/live/publisher-dedup.test.mjs`; daglig 05.35 UTC, manual workflow_dispatch (historical_case=true som standard), push/PR når workflow/script ændres. Netværksafhængig read-only kontrol uden npm install eller credentials. Daglig test af snapshot og to aktuelle arkivportioner; manuel historisk kontrol er afgrænset til 35 portioner. Log-artefakt 30 dage. Første særskilte workflowkørsel afventes ved oprettelsen. Ved fejl/manglende kørsel kontrolleres Actions-log og kør samme script direkte fra netværksmiljø. Dokumentér målt snapshot, total, skjulte, tidspunkt og fejl; aldrig antag 0 ved manglende header.
