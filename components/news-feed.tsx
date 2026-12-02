@@ -644,16 +644,8 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
   }, [archiveQuery, archiveRequest]);
 
   const archivePage = archive?.key === archiveQuery ? archive : archiveQuery !== null ? archiveCache.current.peek(archiveQuery) ?? null : null;
-  // Count raw matching rows traversed, not the smaller number of cards after
-  // editorial and duplicate filtering. Only a terminal cursor means complete.
+  // Keep the raw matching total; pagination is independent of the display.
   const archiveTotal = archivePage?.totalMatches ?? null;
-  const archiveProcessed = archivePage?.asOf
-    ? archivePage.nextOffset ?? archiveTotal
-    : 0;
-  const archiveComplete = Boolean(archivePage?.asOf && !archivePage.error && archivePage.nextOffset === null);
-  const archivePercent = archiveComplete ? 100
-    : archiveTotal !== null && archiveTotal > 0 && archiveProcessed !== null
-      ? Math.min(99, Math.floor(100 * archiveProcessed / archiveTotal)) : null;
 
   function loadNextArchivePage() {
     if (archiveQuery === null || !archivePage || archivePage.loading || (!archivePage.error && archivePage.nextOffset === null)) return;
@@ -888,18 +880,9 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
       {archiveMode && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
-          <div className="archiveProgress" role="status" aria-live="polite"
+          <div className="archiveStatus" role="status" aria-live="polite"
             style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, color: "#66757b" }}>
             <span>{archiveTotal === null ? "Søger…" : `${archiveTotal.toLocaleString("da-DK")} fundet.`}</span>
-            <progress aria-label="Fremdrift for arkivindlæsning" max={100} value={archivePercent ?? undefined}
-              style={{ width: 65, height: 6, accentColor: "#247a75" }} />
-            <span className="archiveProgressText">
-              {archivePercent !== null ? `${archivePercent}%.` : "–%."}
-              {" "}
-              {archiveTotal !== null && archiveProcessed !== null
-                ? `${Math.min(archiveTotal, archiveProcessed).toLocaleString("da-DK")} af ${archiveTotal.toLocaleString("da-DK")} indlæst.`
-                : `${visible.length.toLocaleString("da-DK")} indlæst.`}
-            </span>
             {archivePage?.error && <span>Arkivet kunne ikke hentes. Prøv igen.</span>}
             {!archivePage?.asOf && !archivePage?.error && <span>Viser tilgængelige nyheder.</span>}
             {archivePage?.classificationPending && <span>Arkivets nye kategorisering afventer aktivering.</span>}
