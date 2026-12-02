@@ -210,3 +210,18 @@ test("publisher partitions reject wrong-media rows and preserve special person v
   assert.deepEqual(searchArchiveIndex(index,["ANDERS W."],[],0,40).rows.map(r=>r.id),[9,4]);
   await assert.rejects(buildArchiveIndex(async(t,o,a,count,media)=>({rows:[row(4,"Dansk nyhed","DR")],totalMatches:1}),"s",{...opts,mediaPartitions:["Berlingske"]}),/Invalid archive index page/);
 });
+
+test("complete archive audits headline variants across page boundaries without changing raw cursor or category visibility",async()=>{
+ const later=row(8,"Nye datacentre kan ikke få adgang til det pressede danske elnet","Berlingske",{published_at:"2026-11-30T11:43:00Z",teaser:"Energinet oplyser at det danske elnet ikke kan tilslutte nye datacentre."});
+ const earlier=row(6,"Nye datacentre kan ikke få adgang til det danske elnet","Berlingske",{published_at:"2026-11-30T11:29:00Z",teaser:"Energinet oplyser at det danske elnet ikke kan tilslutte nye datacentre."});
+ const separate=row(4,"Udskældte datacentre kan give uventet hånd til CO2-fangst","Berlingske",{published_at:"2026-11-30T08:47:00Z"});
+ const person={...earlier,id:5,person_match:true,published_at:"2026-11-30T11:28:00Z"};
+ const data=[later,row(7,"Bank ændrer regnskab","Børsen",{published_at:"2026-11-30T11:35:00Z"}),earlier,person,separate];
+ const reader=async(t,o,a,c)=>{const all=t.length?[]:data;return {rows:all.slice(o,o+3),...(c?{totalMatches:all.length}:{})}};
+ const index=await buildArchiveIndex(reader,"s",options);
+ assert.deepEqual([...index.publisherVersionHidden],["6"]);
+ assert.equal(searchArchiveIndex(index,[],[],0,2).totalMatches,5);
+ assert.equal(searchArchiveIndex(index,[],[],2,2).rows[0].id,6);
+ assert.ok(!index.publisherVersionHidden.has("4"));
+ assert.ok(!index.publisherVersionHidden.has("5"));
+});

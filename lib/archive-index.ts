@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { editorialCategory, isNonEditorial } from "./editorial-classification.ts";
+import { auditPublisherVersions } from "./publisher-versions.ts";
 
 export type ArchiveRow = {
   id: string | number; title: string; canonical_url: string; media: string;
@@ -11,7 +12,7 @@ export type ReadArchivePage = (topics: string[], offset: number, asOf: string, c
 type IndexedRecord = { id: string; fingerprint: string; row: ArchiveRow | null; bytes: number };
 type IndexStats = { read: number; reclassified: number; reused: number; mode: "full" | "incremental"; fullPartitions: number; incrementalPartitions: number; fallback: string };
 export type ArchiveIndex = { asOf: string; completedAt: number; rows: ArchiveRow[]; bytes: number;
-  streams: IndexedRecord[][]; fullAt: number; auditOffset: number; auditOffsets?: number[]; partitionKeys?: string[]; stats: IndexStats };
+  publisherVersionHidden: ReadonlySet<string>; streams: IndexedRecord[][]; fullAt: number; auditOffset: number; auditOffsets?: number[]; partitionKeys?: string[]; stats: IndexStats };
 
 function compare(a: ArchiveRow,b: ArchiveRow) {
   const date = (x: ArchiveRow) => x.published_at ? Date.parse(x.published_at) : -Infinity;
@@ -206,7 +207,9 @@ export async function buildArchiveIndex(read: ReadArchivePage, asOf: string, {
     if(rows.has(entry.id)) throw new RefreshMismatch("Unexpected overlapping archive streams");
     rows.set(entry.id,entry.row);
   }
-  return {asOf,completedAt:now(),rows:[...rows.values()].sort(compare),bytes,
+  const ordered=[...rows.values()].sort(compare);
+  const publisherVersionHidden=auditPublisherVersions(ordered);
+  return {asOf,completedAt:now(),rows:ordered,publisherVersionHidden,bytes,
     streams:records,fullAt,auditOffset:auditOffsets[0]??headRows,auditOffsets,partitionKeys,stats};
 }
 
