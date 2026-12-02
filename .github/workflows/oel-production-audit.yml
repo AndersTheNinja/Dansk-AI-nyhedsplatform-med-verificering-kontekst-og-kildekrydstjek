@@ -1,0 +1,49 @@
+name: ØL.dk production audit
+on:
+  workflow_dispatch:
+    inputs:
+      historical_case:
+        description: 'Verify exact 30 November Berlingske example (bounded archive scan)'
+        type: boolean
+        default: true
+  schedule:
+    - cron: '35 5 * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/oel-production-audit.yml'
+      - 'scripts/live/publisher-dedup.test.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/oel-production-audit.yml'
+      - 'scripts/live/publisher-dedup.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: oel-production-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    name: Public read-only archive audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit production snapshot and pagination
+        env:
+          OEL_LIVE_EXACT_CASE: ${{ github.event_name == 'schedule' && '0' || (github.event_name == 'workflow_dispatch' && !inputs.historical_case && '0') || '1' }}
+        run: |
+          set -o pipefail
+          node --test scripts/live/publisher-dedup.test.mjs | tee production-audit.log
+      - name: Preserve audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-audit
+          path: production-audit.log
+          if-no-files-found: warn
+          retention-days: 30

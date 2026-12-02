@@ -27,3 +27,6 @@ GitHub er projektets primære, versionsstyrede hukommelse; chatbeskeder er ikke 
 ## Ejerens faste opfølgningsregel (2026-12-02)
 - Afslut hver ØL.dk-status, undersøgelse og rettelse med et konkret anbefalet næste skridt; hvis intet udestår, foreslå relevant kontrol eller vedligeholdelse. Angiv tydeligt, om næste skridt er udført eller blot foreslået.
 - Registrér løbende alle ændringer, beslutninger, fejlårsager, testresultater, fejlslagne forsøg og udestående opgaver i den fælles GitHub-projekthukommelse. Ingen færdigmelding uden opdateret dokumentation; ingen gæt om live-status. Læs historikken ved nye chats og opgaver.
+
+## Permanent produktionskontrol (2. december 2026)
+- Kør den særskilte `ØL.dk production audit` fra GitHub Actions ved ændringer i dubletfilteret, eller direkte med `node --test scripts/live/publisher-dedup.test.mjs` mod den offentlige Railway-webadresse. Dagligt kl. 05.35 UTC kontrolleres hele snapshot-tælleren og aktuel Berlingske-paginering; manuel kørsel med historical_case=true kontrollerer også den præcise 30. november-case (maks. 35 portioner). Gem faktiske logtal; manglende workflow-resultat eller udløbet snapshot er ikke bevis på en produktionsfejl. Netværkstesten skal ikke indgå i npm test. Ingen databasecredentials eller produktionsskrivninger.
