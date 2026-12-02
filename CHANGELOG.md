@@ -2,6 +2,12 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-12-02 – permanent samme-medie versionstest og arkivaudit
+- DUP-01/T06: Ny konservativ 24-timers sammenligning for næsten identiske overskrifter med stærk tekstlig støtte; inden for 60 min accepteres lang ordret overskrift med højst én indsættelse/fjernelse. Beskyt ændret negation og tal. Eksisterende 10-minutters og samme-minut/URL-regler bevares. Nyeste kvalificerede version prioriteres i kronologisk arkiv; ingen rådata slettes.
+- Audit af alle rækker i hvert komplet applikationssnapshot, uden yderligere DB-opslag. Kun skjul version, hvis en nyere repræsentant findes i samme medie, kategori og person-synlighed. Rå total/cursor bevares. Nye offentlige header-tællere for gennemgåede/skjulte versioner i application-mode. Historiske råuddrag kan være korte; ikke en garanti for alle semantiske dubletter. Kold/legacy fallback har ikke global audit, men fælles filter og klientens tværsidesammenligning virker fortsat.
+- Regression for Berlingske 14 min, begge rækkefølger, manglende uddrag, længere interval, modsat påstand, CO2-fangst og arkivportioner. CI, deploy, audit-tal og live-verifikation afventes. Ingen sletninger eller migrationsrettigheder.
+- Næste skridt: grøn CI, merge, Railway-deploy og live-test af tællere, Berlingske og hastighed; registrér faktiske resultater.
+
 ## 2026-12-02 – arbejdsregel og åben Berlingske-dublet
 - DOC-01/T15: ejer ønsker altid et konkret næste skridt og fælles dokumentation af alle ændringer. Registreret i AGENTS.md og REQUIREMENTS.md.
 - DUP-01/T06: ejerens skærmbillede viser to Berlingske-versioner 30. november kl. 12.29 og 12.43 om nye datacentres manglende adgang til elnettet; en separat artikel kl. 09.47 om CO2-fangst skal bevares. I lib/news-quality.ts på 4616cee er fuzzy samme-medie-sammenligning begrænset til 10 min; 14 min overskrider grænsen. Dette er en konkret kodebegrænsning, ikke en verificeret live-reproduktion af de præcise lagrede rækker.

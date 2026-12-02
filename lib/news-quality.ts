@@ -2,6 +2,7 @@ import { classifyEditorialStory, isNonEditorial } from "./editorial-classificati
 import { politikenArticleId } from "./article-image-quality.ts";
 import type { Story } from "./stories";
 import { canonicalMediaName } from "./media-publishers.ts";
+import { publisherVersion, isPublisherVersion, type PublisherVersion } from "./publisher-versions.ts";
 
 
 /** Editorial exclusion: ice hockey, including reports that only name teams. */
@@ -126,7 +127,7 @@ export function createPublisherHeadlineDeduplicator(): (story: Story) => boolean
       return url.hostname.replace(/^www\./i, "").toLowerCase() + url.pathname.replace(/\/$/, "");
     } catch { return ""; }
   };
-  type PublisherEntry = { title: string; time: number; url: string; titleWords: Set<string>; texts: Set<string>[] };
+  type PublisherEntry = { title: string; time: number; url: string; titleWords: Set<string>; texts: Set<string>[]; version: PublisherVersion };
   const seen = new Map<string, { urls: Set<string>; hours: Map<number, PublisherEntry[]> }>();
   return (story: Story) => {
     if (isNonEditorial(story.title, story.summary, story.sources?.[0]?.url) || isNonEditorial(story.title, story.aiSummary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.summary, story.sources?.[0]?.url) || isIceHockeyNews(story.title, story.aiSummary)) return false;
@@ -140,13 +141,15 @@ export function createPublisherHeadlineDeduplicator(): (story: Story) => boolean
     const state = seen.get(publisher) || { urls: new Set<string>(), hours: new Map<number, PublisherEntry[]>() };
     if (url && state.urls.has(url)) return false;
     const hour = Math.floor(time / 3600_000);
-    const previous = Number.isFinite(time) ? [hour - 1, hour, hour + 1].flatMap(key => state.hours.get(key) || []) : [];
+    const version = publisherVersion(story.title || "", time, story.summary || "", story.aiSummary || "");
+    const previous = Number.isFinite(time) ? Array.from({length:49}, (_,i)=>hour+i-24).flatMap(key => state.hours.get(key) || []) : [];
     const duplicate = previous.some(item => {
       // Strict display rule: one story per canonical publisher and absolute minute.
       // Keep the first eligible version; do not delete the stored original.
       if (Math.floor(time / 60_000) === Math.floor(item.time / 60_000)) return true;
       const elapsed = Math.abs(time - item.time);
       if (elapsed <= 60 * 60_000 && title.length >= 24 && title === item.title) return true;
+      if (isPublisherVersion(version, item.version)) return true;
       if (elapsed > 10 * 60_000) return false;
       const anchors = overlap(titleWords, item.titleWords).filter(word => word.length >= 5 && !tokens(publisher).has(word));
       return texts.some(a => item.texts.some(b => {
@@ -163,7 +166,7 @@ export function createPublisherHeadlineDeduplicator(): (story: Story) => boolean
     if (url) state.urls.add(url);
     if (Number.isFinite(time)) {
       const entries = state.hours.get(hour) || [];
-      entries.push({ title, time, url, titleWords, texts });
+      entries.push({ title, time, url, titleWords, texts, version });
       state.hours.set(hour, entries);
     }
     seen.set(publisher, state);

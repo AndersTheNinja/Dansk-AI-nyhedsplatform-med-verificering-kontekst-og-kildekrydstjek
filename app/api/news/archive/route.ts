@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
     // Warm at most one shared index on demand, and only if the native editorial
     // function is unavailable. Existing RPC access is read-only; no migration.
     if (!index && databaseMode !== "editorial" && (topics.length === 0 || topics.some(t => t !== "ANDERS W."))) archiveIndex.warm(readIndexPage);
-    const candidates = collected.map(row => toStory(databaseMode !== "editorial" && databaseMode !== "application" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
+    const candidates = collected.filter(row=>!index?.publisherVersionHidden.has(String(row.id))).map(row => toStory(databaseMode !== "editorial" && databaseMode !== "application" && row && topics.includes("AI/Tech") && row.tech_match && !topics.includes(row.category) ? { ...row, category: "AI/Tech" } : row)).filter((s): s is Story => s !== null).filter(s => topics.length === 0 || topics.includes(s.category) || (topics.includes("ANDERS W.") && s.mentions?.includes("anders-winnerskjold")));
     let ready = new Map<string, Story>();
     let summaryLookupOk = true;
     try {
@@ -196,7 +196,7 @@ export async function GET(req: NextRequest) {
       "X-Archive-Index-Failure": indexStatus.failure, "X-Archive-Index-Read": String(metrics.read),
       "X-Archive-Index-Reclassified": String(metrics.reclassified), "X-Archive-Index-Reused": String(metrics.reused),
       "X-Archive-Index-Full-Partitions": String(metrics.fullPartitions), "X-Archive-Index-Incremental-Partitions": String(metrics.incrementalPartitions),
-      "X-Archive-Index-Fallback": metrics.fallback } });
+      "X-Archive-Index-Fallback": metrics.fallback, "X-Archive-Publisher-Versions-Checked": String(index?.rows.length ?? 0), "X-Archive-Publisher-Versions-Hidden": String(index?.publisherVersionHidden.size ?? 0) } });
   } catch (error) {
     console.warn("Filtered archive read failed", String(error));
     return NextResponse.json({ error: "Arkivet kunne ikke hentes." }, { status: 503, headers: NO_CACHE });

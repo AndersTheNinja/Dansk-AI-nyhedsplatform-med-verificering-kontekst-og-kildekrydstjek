@@ -130,3 +130,16 @@ test("a linked alternate article cannot also appear as a separate feed card", ()
  assert.deepEqual(deduplicateNewsStories([berlingske,politiken,separate]).map(s=>s.id),["napoli-berlingske","unrelated"]);
  assert.deepEqual(deduplicateNewsStories([politiken,berlingske]).map(s=>s.id),["napoli-politiken"]);
 });
+
+test("Berlingske 14-minute datacenter headline edit collapses; CO2 story and changed facts survive",()=>{
+ const later={...base,id:"data-later",sourceLabel:"Berlingske",title:"Nye datacentre kan ikke få adgang til det pressede danske elnet",publishedAt:"2026-11-30T11:43:00Z",summary:"Energinet siger, at der lige nu ikke er plads i det danske elnet til nye datacentre. Der skal bygges mere net eller findes andre løsninger.",sources:[{label:"Berlingske",url:"https://berlingske.dk/a"}]};
+ const earlier={...later,id:"data-earlier",title:"Nye datacentre kan ikke få adgang til det danske elnet",publishedAt:"2026-11-30T11:29:00Z",summary:"Energinet oplyser, at der ikke er plads i det danske elnet til at tilslutte nye datacentre.",sources:[{label:"Berlingske",url:"https://berlingske.dk/b"}]};
+ const co2={...earlier,id:"co2",title:"Udskældte datacentre kan give uventet hånd til CO2-fangst",publishedAt:"2026-11-30T08:47:00Z",sources:[{label:"Berlingske",url:"https://berlingske.dk/c"}]};
+ const positive={...earlier,id:"positive",title:"Nye datacentre kan få adgang til det danske elnet",publishedAt:"2026-11-30T10:29:00Z",sources:[{label:"Berlingske",url:"https://berlingske.dk/d"}]};
+ assert.deepEqual(deduplicateNewsStories([later,earlier,co2,positive]).map(x=>x.id),["data-later","co2","positive"]);
+ assert.deepEqual(deduplicatePublisherHeadlines([earlier,later]).map(x=>x.id),["data-earlier"]);
+ assert.equal(deduplicateNewsStories([{...later,summary:""},{...earlier,summary:""}]).length,1);
+ const long={...earlier,publishedAt:"2026-11-30T03:29:00Z",summary:later.summary+" Det oplyser selskabet."};
+ assert.equal(deduplicateNewsStories([later,long]).length,1);
+ assert.equal(deduplicateNewsStories([later,{...long,publishedAt:"2026-11-28T03:29:00Z"}]).length,2);
+});
