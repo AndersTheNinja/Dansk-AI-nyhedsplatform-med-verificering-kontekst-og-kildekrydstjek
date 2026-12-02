@@ -8,13 +8,15 @@ async function query(params){
  if(!response.ok)throw Error("HTTP "+response.status);
  const data=await response.json();
  assert.ok(Array.isArray(data.stories));
- const checked=Number(response.headers.get("x-archive-publisher-versions-checked"));
- const hidden=Number(response.headers.get("x-archive-publisher-versions-hidden"));
+ const checkedHeader=response.headers.get("x-archive-publisher-versions-checked");
+ const hiddenHeader=response.headers.get("x-archive-publisher-versions-hidden");
+ const checked=checkedHeader===null?NaN:Number(checkedHeader);
+ const hidden=hiddenHeader===null?NaN:Number(hiddenHeader);
  const state=response.headers.get("x-archive-index-state");
  console.log("LIVE PAGE",JSON.stringify({params,mode:data.databaseMode,state,checked,hidden,total:data.totalMatches,returned:data.stories.length,ms:Math.round(performance.now()-start),nextOffset:data.nextOffset,asOf:data.asOf}));
  return {data,checked,hidden,state};
 }
-test("production read-only publisher-version audit and exact Berlingske screenshot case", {timeout: 1000000}, async()=>{
+test("production read-only publisher-version audit and exact Berlingske screenshot case", {timeout: 650000}, async()=>{
  let whole;
  for(let i=0;i<25;i++){
   try{const x=await query({});if(x.data.databaseMode==="application" && x.checked>0 && ["ready","refreshing"].includes(x.state)){whole=x;break;}}catch(e){console.log("LIVE retry",String(e));}
@@ -24,7 +26,7 @@ test("production read-only publisher-version audit and exact Berlingske screensh
  assert.ok(whole.checked>=whole.data.totalMatches);
  assert.ok(Number.isInteger(whole.hidden)&&whole.hidden>=0&&whole.hidden<=whole.checked);
  console.log("LIVE AUDIT TOTAL",JSON.stringify({snapshot:whole.data.asOf,checked:whole.checked,hidden:whole.hidden,rawPublicTotal:whole.data.totalMatches}));
- const title=s=>s.toLocaleLowerCase("da-DK").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+ const title=s=>s.normalize("NFKC").toLocaleLowerCase("da-DK").replace(/[^\p{L}\p{N}]+/gu," ").trim();
  const exact=new Set(["nye datacentre kan ikke få adgang til det pressede danske elnet","nye datacentre kan ikke få adgang til det danske elnet"]);
  const co2="udskældte datacentre kan give uventet hånd til co2 fangst";
  const start=await query({media:"Berlingske"});
@@ -34,13 +36,14 @@ test("production read-only publisher-version audit and exact Berlingske screensh
  const asOf=page.asOf;
  let seen=new Set(), hits=[], separate=[], reached=false, pages=0;
  const threshold=Date.parse("2026-11-30T00:00:00+01:00");
+ const end=Date.parse("2026-12-01T00:00:00+01:00");
  for(let i=0;i<35;i++){
   pages++;
   assert.equal(page.asOf,asOf);
   for(const s of page.stories){
    assert.ok(!seen.has(s.id),"Repeated archive id");seen.add(s.id);
-   if(exact.has(title(s.title)))hits.push({id:s.id,title:s.title,publishedAt:s.publishedAt});
-   if(title(s.title)===co2)separate.push({id:s.id,title:s.title,publishedAt:s.publishedAt});
+   if(Date.parse(s.publishedAt)>=threshold && Date.parse(s.publishedAt)<end && exact.has(title(s.title)))hits.push({id:s.id,title:s.title,publishedAt:s.publishedAt});
+   if(Date.parse(s.publishedAt)>=threshold && Date.parse(s.publishedAt)<end && title(s.title)===co2)separate.push({id:s.id,title:s.title,publishedAt:s.publishedAt});
    if(Date.parse(s.publishedAt)<threshold)reached=true;
   }
   if(reached||page.nextOffset===null)break;
