@@ -2,6 +2,11 @@
 
 Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde commit-historik er den tekniske kilde. Rekonstruktion foretaget 2026-11-29 fra tilgængelige tidligere samtaler og 100 nyere commits (10.–26. november). Commitbeskrivelser dokumenterer kodeændringer, ikke nødvendigvis live-deploy eller bestået test. Ældre/manglende historik efterregistreres med evidens; ingen falske datoer eller testresultater.
 
+## 2026-12-02 – fjern arkivets progressbar
+- UI-02/T01: ejer ønsker at fjerne den vedvarende progressbar. Den viser rå rækker hentet til klienten, ikke søgeindeksets opbygning, og står ofte lavt ved efterspørgselsstyret paginering. Fjern procent, grafisk bar og indlæst/total-tekst. Bevar 'X fundet.', søge-/indlæsningsstatus når relevant, fejl, nulstilling og Vis flere-knappen. Ingen ændring af arkiv-API, database, cursor, cache, filtre eller deduplikering. Indledende logo-loading uændret.
+- Opdater desktop/mobil regression: ingen progressbar, uændret total, ingen automatisk fuld indlæsning, næste side efter klik, terminal knap væk og cachegenbrug. CI/deploy/live afventes.
+- Næste skridt: grøn CI, merge, Railway-deploy og visuel kontrol på mobil/desktop.
+
 ## 2026-12-02 – #81 CI verificeret; permanent produktionsprocedure
 - GitHub Actions 46946984828, job 143697937881, 19:04:54 UTC: 155/155 tests bestået, 0 fejl; live snapshot 19:01:25 UTC, 19.379 rækker gennemgået, 860 samme-medie-versioner skjult, 19.374 rå offentlige fund; 386 Berlingske-kort over 3 portioner, præcis én elnetartikel (12.43 CET) og CO2-artikel (09.47 CET). Svartider 477/353/330/322 ms. Build 46946984864 også success. Senere direkte måling er registreret nedenfor (19.393/862). Den tidligere manglende workflow-liste var midlertidig; præcis årsag til forsinkelse kan ikke dokumenteres. Ingen fejl i #80 påvist.
 - DOC-01/T06/T15: separer live-testen fra npm test. Ny særskilt workflow med daglig schedule 05.35 UTC, workflow_dispatch og automatisk kørsel ved ændringer af selve audit-script/workflow. Daglig kontrol af komplet audit-header og to Berlingske-portioner; manuel historisk test bruger den gennemførte #81-test med afgrænset søgning (35 portioner). Ingen hemmeligheder/skrivninger. Artefaktlog gemmes 30 dage. Forudsætter at GitHub Actions er aktiveret; cron er ikke garanteret præcist på minuttet. Ingen produktionskode ændret.
