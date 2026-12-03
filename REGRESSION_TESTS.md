@@ -60,3 +60,5 @@ Brug eksplicit **bestået**, **fejlet**, **ikke kørt** eller **ikke relevant**.
 
 ## 3. december – kold start uden progressbjælke
 - T01/T13: #83 kontrollerede kun arkivstatus efter indlæsning. Ejer rapporterer stadig en progressbar. Koden havde en særskilt newsLoadingProgressTrack/Bar ved første indlæsning; fjern også disse. Unit-test kontrollerer fravær af markup/CSS; browserfixture blokerer første /api/news og kontrollerer både mobil og desktop før og efter frigivelse, med logo og status bevaret. CI/deploy/live afventes ved oprettelse.
+
+- #85/#86 resultat 3. dec.: unit 154/154, browser og build bestået; Railway 2af5c6d SUCCESS. Live run 47003033163/job 143900570236: kold start og færdigt feed bestået på desktop og mobil, 0 progressbarer i alle fire kontroller, 19.499 fundet efter indlæsning. Screenshot-artefakt 15671260488. #86 må ikke merges. Fremover test både kold start og indlæst tilstand ved ændringer af loader og arkivstatus; ingen konklusion ud fra færdigt feed alene.
