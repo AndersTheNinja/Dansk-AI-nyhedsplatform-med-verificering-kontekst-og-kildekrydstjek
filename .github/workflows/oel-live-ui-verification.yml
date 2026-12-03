@@ -1,0 +1,35 @@
+name: ØL.dk live UI verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/oel-live-ui-verification.yml'
+      - 'scripts/live/archive-status-ui.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/oel-browser" --no-package-lock --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/oel-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify live public site in desktop and mobile browsers
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/oel-browser/node_modules/playwright"
+          node scripts/live/archive-status-ui.cjs
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ui-screenshots
+          path: live-ui-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
