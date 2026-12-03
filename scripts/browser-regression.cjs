@@ -80,7 +80,8 @@ async function pressed(button, value) {
         await page.goto(origin, {waitUntil:"domcontentloaded"});
         try {
           await page.locator(".newsLoadingState").waitFor();
-          assert.equal(await page.locator("progress, [role=progressbar], .newsLoadingProgressTrack, .newsLoadingProgressBar").count(),0,"cold-start must not show any progress bar");
+          assert.equal(await page.locator(".newsLoadingProgressTrack .newsLoadingProgressBar").count(),1,"cold-start retains branded progress bar");
+          assert.equal(await page.locator("progress, [role=progressbar], .archiveProgress, .archiveProgressText").count(),0,"no archive progress bar during startup");
           assert.ok(await page.locator(".newsLoadingBrandLogo").isVisible());
         } finally { releaseInitial(); initialGate = undefined; }
         await rows(page,titles);
