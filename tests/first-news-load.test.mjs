@@ -43,18 +43,18 @@ test("initial view does not issue a redundant third news-count fetch",()=>{
 });
 
 
-test("loading uses the ØL brand without any progress line or generic spinner",()=>{
+test("loading uses the ØL brand with a progress line, not the generic spinner",()=>{
  const loader=readFileSync(new URL("../components/news-loader.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
  assert.match(loader, /newsLoadingBrandLogo">ØL<\/span>/);
- assert.doesNotMatch(loader, /newsLoadingProgress(?:Track|Bar)|<progress\b/);
+ assert.match(loader, /className="newsLoadingProgressBar"/);
  assert.match(loader, /role="status" aria-live="polite"/);
  assert.match(loader, /Glæd dig<\/strong>, om lidt er vi klar med dine nyheder …/);
  assert.doesNotMatch(loader, /newsLoadingSpinner/);
  assert.match(loader, /className="newsLoadingEmblem"/);
  assert.match(loader, /className="newsLoadingOrbit"/);
  assert.match(css, /@keyframes oelLoadingHalo/);
- assert.doesNotMatch(css, /newsLoadingProgress|oelLoadingFlow/);
+ assert.match(css, /@keyframes oelLoadingFlow/);
  assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
  assert.doesNotMatch(css, /\.newsLoadingBrandLogo::?after\b/);
  assert.doesNotMatch(css, /@keyframes oelNewsSpin|@keyframes oelBrandPulse|@keyframes oelBrandProgress|@keyframes oelLoadingGleam/);
@@ -64,8 +64,7 @@ test("premium loading animation adds no scripts, assets or progress claim",()=>{
  const loader=readFileSync(new URL("../components/news-loader.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
  const segment=css.slice(css.indexOf(".newsLoadingState{"),css.indexOf(".newsLoadMore{"));
- assert.match(segment,/transform:scale/);
- assert.doesNotMatch(segment,/translateX|newsLoadingProgress/);
+ assert.match(segment,/transform:translateX/);
  assert.doesNotMatch(segment,/@import|url\(|backdrop-filter:/i);
  assert.match(loader, /<span className="newsLoadingBrand" aria-hidden="true">/);
  assert.doesNotMatch(loader, /progressbar|aria-valuenow|aria-valuemax/);
