@@ -18,7 +18,22 @@ const origin = "https://øl.dk";
           if(gate) await gate;
           await route.continue();
         });
-        const bars="progress, [role=progressbar], .newsLoadingProgressTrack, .newsLoadingProgressBar";
+        const bars="progress, [role=progressbar], .newsLoadingProgressTrack, .newsLoadingProgressBar, .archiveProgress, .archiveProgressText";
+        let releaseArchive;
+        let archiveGate=new Promise(resolve=>{releaseArchive=resolve;});
+        await page.route(/\/api\/news\/archive(?:\?|$)/,async route=>{
+          if(archiveGate) await archiveGate;
+          await route.continue();
+        });
+        async function assertArchiveLoading(phase) {
+          const status=page.locator(".filterFeedback .archiveStatus");
+          await status.waitFor();
+          await page.getByText("Henter nyheder…",{exact:true}).waitFor();
+          assert.equal(await page.locator(bars).count(),0,phase+": progress indicator remains");
+          assert.ok(!/%|indlæst\./.test(await status.innerText()),phase+": legacy progress text remains");
+          await page.screenshot({path:"live-ui-artifacts/"+name+"-"+phase+".png"});
+          console.log("LIVE ARCHIVE LOADING PASS",JSON.stringify({name,phase,progressBarCount:0}));
+        }
         try {
           await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});
           await page.locator(".newsLoadingState").waitFor({timeout:45000});
@@ -27,6 +42,8 @@ const origin = "https://øl.dk";
           await page.screenshot({path:"live-ui-artifacts/"+name+"-cold.png"});
           console.log("LIVE COLD PASS",JSON.stringify({name,progressBarCount:0,logoVisible:true}));
         } finally {release();gate=null;}
+        try { await assertArchiveLoading("first-archive-request"); }
+        finally { releaseArchive(); archiveGate=null; }
         const status=page.locator(".filterFeedback .archiveStatus");
         await status.getByText(/^\d[\d.\s]* fundet\.$/).waitFor({timeout:90000});
         assert.equal(await page.locator(bars+", .archiveProgressText").count(),0);
@@ -35,6 +52,12 @@ const origin = "https://øl.dk";
         await page.locator(".storyList .storyRow h2").first().waitFor();
         await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).waitFor();
         await page.screenshot({path:"live-ui-artifacts/"+name+".png",fullPage:false});
+        archiveGate=new Promise(resolve=>{releaseArchive=resolve;});
+        try {
+          await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).click();
+          await assertArchiveLoading("next-archive-page");
+        } finally {releaseArchive();archiveGate=null;}
+        await page.getByText("Henter nyheder…",{exact:true}).waitFor({state:"hidden",timeout:90000});
         console.log("LIVE UI PASS",JSON.stringify({name,url:page.url(),status:text,progressBarCount:0,headlineVisible:true,moreButtonVisible:true}));
       } catch(error) {
         console.error("LIVE UI FAIL",name,String(error));
