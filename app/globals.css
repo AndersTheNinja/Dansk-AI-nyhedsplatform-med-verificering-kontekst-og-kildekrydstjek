@@ -339,8 +339,8 @@ button{font:inherit}
 .clickablePhotoSummary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
 
 /* Summary lead: click anywhere on the text to expand/collapse, without a separate button. */
-.aiSummaryRow .aiSummaryBody{flex:1;min-width:0}
-.storyContent .aiSummaryRow .aiSummaryBody p.aiSummaryText{display:inline;flex:none}
+.aiSummaryRow .aiSummaryBody{flex:1;min-width:0;font:400 calc(12.5px * var(--reader-scale))/1.45 Arial,Helvetica,sans-serif}
+.storyContent .aiSummaryRow .aiSummaryBody p.aiSummaryText{display:inline;flex:none;line-height:1.45}
 .storyContent .aiSummaryRow .aiSummaryPreview{display:inline;width:auto}
 .aiSummaryToggle{appearance:none;border:0;background:transparent;margin-left:5px;padding:0;cursor:pointer;color:var(--teal-dark);font:700 11px/1.5 Arial,Helvetica,sans-serif;text-decoration:underline;text-underline-offset:2px}
 .aiSummaryToggle:hover{color:var(--teal)}
@@ -422,7 +422,7 @@ button{font:inherit}
   .aiSummaryPreviewMobile{display:none}
   .aiSummaryPreviewDesktop{display:inline}
   /* Slightly tighter article-summary line spacing on desktop only. */
-  .storyContent .aiSummaryRow .aiSummaryBody p.aiSummaryText{line-height:1.3}
+  .aiSummaryRow .aiSummaryBody,.storyContent .aiSummaryRow .aiSummaryBody p.aiSummaryText{line-height:1.27}
   /* More breathing room between the media filters and the news heading. */
   #feed > .sectionTitle{margin-top:12px}
 }
