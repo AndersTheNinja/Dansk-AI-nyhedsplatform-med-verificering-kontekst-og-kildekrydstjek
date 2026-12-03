@@ -54,6 +54,8 @@ async function pressed(button, value) {
       page.setDefaultTimeout(15000);
       try {
         let paged = false;
+        let releaseInitial;
+        let initialGate = new Promise(resolve => { releaseInitial = resolve; });
         let releaseFirstPage;
         let firstPageGate;
         const archiveRequests = [];
@@ -66,6 +68,7 @@ async function pressed(button, value) {
             if (firstPageGate && url.searchParams.getAll("media").join() === "Berlingske" && !url.searchParams.has("topic")) await firstPageGate;
             return route.fulfill({json:archiveResponse(url.searchParams,paged)});
           }
+          if (url.pathname === "/api/news" && initialGate) await initialGate;
           const payload = url.pathname === "/api/news" ? {stories,totalCount:15000,availableStories:stories.length}
             : url.pathname === "/api/news/anders" ? {stories:[archived],totalCount:1}
             : url.pathname === "/api/news/stats" ? {media:[{source:"DR",last24h:2,total:20}]}
@@ -75,7 +78,13 @@ async function pressed(button, value) {
           return route.fulfill({json:payload});
         });
         await page.goto(origin, {waitUntil:"domcontentloaded"});
+        try {
+          await page.locator(".newsLoadingState").waitFor();
+          assert.equal(await page.locator("progress, [role=progressbar], .newsLoadingProgressTrack, .newsLoadingProgressBar").count(),0,"cold-start must not show any progress bar");
+          assert.ok(await page.locator(".newsLoadingBrandLogo").isVisible());
+        } finally { releaseInitial(); initialGate = undefined; }
         await rows(page,titles);
+        assert.equal(await page.locator("progress, [role=progressbar], .newsLoadingProgressTrack, .newsLoadingProgressBar").count(),0,"loaded archive must not show progress bars");
         const category = label => page.locator(".filterBar").getByRole("button",{name:label,exact:true});
         const media = page.locator(".mediaFilter button");
         for (const [label,index] of [["AI/Tech",0],["Erhverv",1],["Danmark",2],["Aarhus",3]]) {
