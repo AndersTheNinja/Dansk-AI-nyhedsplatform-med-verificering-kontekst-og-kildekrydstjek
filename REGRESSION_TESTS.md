@@ -57,3 +57,6 @@ Brug eksplicit **bestået**, **fejlet**, **ikke kørt** eller **ikke relevant**.
 
 ## Live-kontrol af forenklet arkivstatus (2. december 2026)
 - #83: 154/154 tests og desktop/mobil-regression bestået (46958114378); build 46958114637 success; merged a7212f8d og Railway deploy 067b15a6 SUCCESS. #84 isoleret browserkontrol af den faktiske offentlige side, run 46961698100/job 143751231796, bestået begge visninger kl. 21.18 CET: 19.461 fundet., ingen progressbar eller procent/indlæst-tekst, nyhedsoverskrift og Vis flere-knap synlige. Skærmbilleder i artefakt 15649781834. #84 må ikke merges. Ingen ændring af arkiv-API eller database. 
+
+## 3. december – kold start uden progressbjælke
+- T01/T13: #83 kontrollerede kun arkivstatus efter indlæsning. Ejer rapporterer stadig en progressbar. Koden havde en særskilt newsLoadingProgressTrack/Bar ved første indlæsning; fjern også disse. Unit-test kontrollerer fravær af markup/CSS; browserfixture blokerer første /api/news og kontrollerer både mobil og desktop før og efter frigivelse, med logo og status bevaret. CI/deploy/live afventes ved oprettelse.
