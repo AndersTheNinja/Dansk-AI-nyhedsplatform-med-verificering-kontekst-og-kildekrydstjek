@@ -11,12 +11,14 @@ const promotion = /(?:deltag|vær med|svar på spørgsmål|besvar spørgsmål)[\
 const quizUrl = /\/(?:quiz|quizzer|konkurrencer|praemiekonkurrence|præmiekonkurrence)(?:\/|$)/iu;
 const sponsorTitle = /^\s*(?:annonce|advertorial|sponsoreret indhold|annoncørbetalt)(?:[\s:–-]|$)/iu;
 const sponsorUrl = /\/(?:advertorial|sponsoreret|annoncoerbetalt)(?:\/|$)/iu;
+// Exclude explicit roundup formats, not ordinary reporting about news overviews.
+const roundupTitle = /^\s*(?:(?:dagens|ugens|morgendagens|morgenens|aftenens|dit|dette er dagens|her er dagens)\s+)?(?:nyhedsoverblik(?:ket)?|nyhedsoversigt(?:en)?|morgenoverblik(?:ket)?|aftenoverblik(?:ket)?|morgenbriefing(?:en)?|aftenbriefing(?:en)?|(?:dagens|ugens)\s+(?:vigtigste\s+)?nyheder)(?:\s*$|\s*[:–—-]|\s+\d|\s*[.!?]\s*$)/iu;
 function pathname(url: string) {
   try { return new URL(url).pathname; } catch { return ""; }
 }
 export function isNonEditorial(title: string, summary = "", url = ""): boolean {
   const path = pathname(url);
-  return quizTitle.test(title) || quizUrl.test(path) || promotion.test(title) ||
+  return roundupTitle.test(title) || quizTitle.test(title) || quizUrl.test(path) || promotion.test(title) ||
     (boundary("quiz|quizzen|konkurrence|konkurrencen|præmiekonkurrence").test(title) && promotion.test(summary)) ||
     sponsorTitle.test(title) || sponsorTitle.test(summary) || sponsorUrl.test(path);
 }
