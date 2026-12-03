@@ -65,3 +65,5 @@ Brug eksplicit **bestået**, **fejlet**, **ikke kørt** eller **ikke relevant**.
 
 ## 4. december – præciseret ejerkrav
 - Opstart må vise den oprindelige animation; arkivet må ikke vise progressbar, procent eller indlæst-tæller under eller efter forespørgsler. Regression kontrollerer opstart og færdigt feed separat; #86 udvidet med aktive arkivforespørgsler. CI/deploy afventes.
+
+- Brødtekst: kontrollér kun resuméets linjehøjde på mobil/desktop, ikke overskrifter eller metadata. Nyhedsoverblik: test positive roundup-titler og negative almindelige artikler via fælles klassifikation, repair og deduplikering. CI afventes.
