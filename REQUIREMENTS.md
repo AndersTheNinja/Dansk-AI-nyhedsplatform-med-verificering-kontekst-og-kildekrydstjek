@@ -30,3 +30,8 @@ Oprettet 2026-11-29. Kilder: tilgængelige tidligere ejerbeskeder, projektets RE
 
 ## Ved konflikt og uafklaret status
 Seneste dokumenterede ejerkrav har forrang over ældre valg. En senere teknisk ændring må ikke ubemærket afløse et ejerkrav. Bekræft især aktuel tagline, kildeinventar, annoncefilter og den rapporterede menufejl. Dokumentér afklaring med dato og kilde; ændr ikke live-adfærd alene ud fra denne rekonstruktion.
+
+
+### 4. december 2026 – brødtekst og redaktionelt filter
+- UI: Gør kun nyhedskortenes brødtekst (AI-resumé i både foldet og udfoldet visning) en anelse tættere; linjehøjde 1,45 mobil og 1,27 desktop i stedet for 1,5 og 1,3. Overskrifter, metadata, knapper og AI-analyse uændret.
+- Redaktionelt: Frasortér egentlige nyhedsoverblik, morgen-/aftenoverblik og tilsvarende opsamlingsformater via fælles TypeScript-regel i feed og arkivvisning. Bevar selvstændige artikler om nyhedsoverblik. Ingen sletning af historiske data; SQL-filter og rå arkivtotal ændres ikke uden særskilt migration. Eksempel fra ejeren ikke vedhæftet; konservativ titelregel og regressionstest.
