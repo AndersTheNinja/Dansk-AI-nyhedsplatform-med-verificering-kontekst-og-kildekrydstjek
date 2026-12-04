@@ -887,7 +887,6 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
             {archivePage?.classificationPending && <span>Arkivets nye kategorisering afventer aktivering.</span>}
             {archiveTotal === 0 && !archivePage?.classificationPending && <span>Ingen nyheder matcher dine valg i arkivet.</span>}
           </div>
-          <button type="button" className="filterTab" onClick={() => { startArchive(); setCategoriesSelected([]); setMediaSelected([]); }}>Nulstil alle filtre</button>
         </div>
       )}
       <div className="storyList">
