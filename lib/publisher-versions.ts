@@ -18,6 +18,8 @@ export function isPublisherVersion(a: PublisherVersion, b: PublisherVersion): bo
   const elapsed = Math.abs(a.time-b.time);
   if (!Number.isFinite(elapsed) || elapsed>PUBLISHER_VERSION_WINDOW_MS || a.polarity!==b.polarity || a.numbers!==b.numbers) return false;
   const n=overlap(a.headline,b.headline);
+  // Identical substantial headlines from the same publisher within 24 hours.
+  if (a.title === b.title && a.ordered.length >= 8 && n >= 4) return true;
   if (n<4) return false;
   const containment=n/Math.min(a.headline.size,b.headline.size);
   const jaccard=n/(a.headline.size+b.headline.size-n);
