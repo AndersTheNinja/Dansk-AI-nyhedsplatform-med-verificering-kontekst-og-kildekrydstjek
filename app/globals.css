@@ -55,8 +55,8 @@ button{font:inherit}
 .mediaStatsBox .newsStatsMessage{margin:6px 0;color:#667179;font:11px/1.4 Arial,sans-serif}
 .mobileMediaStats{display:none}
 @media(max-width:780px){
-  .mobileMediaStats{display:block;position:relative;flex:none}
-  .mobileMediaStats summary{display:flex;align-items:center;gap:4px;min-height:30px;list-style:none;cursor:pointer;white-space:nowrap}
+  .mobileMediaStats{display:block;position:relative;flex:none;align-self:flex-end}
+  .mobileMediaStats summary{display:flex;align-items:flex-end;gap:4px;min-height:30px;list-style:none;cursor:pointer;white-space:nowrap}
   .mobileMediaStats summary::-webkit-details-marker{display:none}
   .mobileMediaStats[open] summary span{transform:rotate(180deg)}
   .mobileMediaStatsPanel{position:absolute;z-index:30;top:100%;right:0;width:min(300px,calc(100vw - 32px));max-height:60vh;overflow:auto;overscroll-behavior:contain}
@@ -269,6 +269,7 @@ button{font:inherit}
 }
 
 .sectionTitleRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:2px}
+.sectionTitleRow + .storyList{padding-top:3px}
 .sectionTitleRow + .storyList > .storyRow:first-child{padding-top:4px}
 
 .siteTaglineSubline{display:block;margin-top:3px}
