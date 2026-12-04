@@ -144,11 +144,17 @@ async function pressed(button, value) {
         const card = page.locator(".storyRow").first();
         const text = card.locator(".aiSummaryText");
         const countWords = async () => (await text.innerText()).trim().split(/\s+/).length;
+        const summaryLineRatio = () => text.evaluate(el => {const css=getComputedStyle(el);return parseFloat(css.lineHeight)/parseFloat(css.fontSize);});
+        const expectedLineRatio=name==="mobile"?1.45:1.27;
+        assert.ok(Math.abs(await summaryLineRatio()-expectedLineRatio)<0.02,"summary line height must match viewport");
+        const headlineStyle=await card.locator("h2").evaluate(el=>({font:getComputedStyle(el).fontSize,line:getComputedStyle(el).lineHeight}));
         assert.equal(await countWords(),name==="mobile"?35:65);
         const headline = card.locator("h2");
         await headline.click();
         await page.waitForFunction(() => document.querySelector(".storyRow h2")?.getAttribute("aria-expanded")==="true");
         assert.equal(await countWords(),summary.split(/\s+/).length);
+        assert.ok(Math.abs(await summaryLineRatio()-expectedLineRatio)<0.02,"expanded summary keeps same line spacing");
+        assert.deepEqual(await card.locator("h2").evaluate(el=>({font:getComputedStyle(el).fontSize,line:getComputedStyle(el).lineHeight})),headlineStyle,"headline style unchanged by expansion");
         await headline.press("Enter");
         await page.waitForFunction(() => document.querySelector(".storyRow h2")?.getAttribute("aria-expanded")==="false");
         assert.equal(await card.locator("a.readMore").getAttribute("target"),"_blank");
