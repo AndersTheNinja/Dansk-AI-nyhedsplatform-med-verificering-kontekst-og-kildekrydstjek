@@ -38,9 +38,10 @@ const origin = "https://øl.dk";
           await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});
           await page.locator(".newsLoadingState").waitFor({timeout:45000});
           assert.ok(await page.locator(".newsLoadingBrandLogo").isVisible());
-          assert.equal(await page.locator(bars).count(),0,"Cold-start progress bar remains");
+          assert.equal(await page.locator(".newsLoadingProgressTrack .newsLoadingProgressBar").count(),1,"Startup animation missing");
+          assert.equal(await page.locator("progress,[role=progressbar],.archiveProgress,.archiveProgressText").count(),0);
           await page.screenshot({path:"live-ui-artifacts/"+name+"-cold.png"});
-          console.log("LIVE COLD PASS",JSON.stringify({name,progressBarCount:0,logoVisible:true}));
+          console.log("LIVE COLD PASS",JSON.stringify({name,startupProgressBarCount:1,logoVisible:true}));
         } finally {release();gate=null;}
         try { await assertArchiveLoading("first-archive-request"); }
         finally { releaseArchive(); archiveGate=null; }
@@ -48,6 +49,11 @@ const origin = "https://øl.dk";
         await status.getByText(/^\d[\d.\s]* fundet\.$/).waitFor({timeout:90000});
         assert.equal(await page.locator(bars+", .archiveProgressText").count(),0);
         const text=await status.innerText();
+        const summary=page.locator(".storyList .aiSummaryText").first();
+        await summary.waitFor();
+        const ratio=await summary.evaluate(el=>{const c=getComputedStyle(el);return parseFloat(c.lineHeight)/parseFloat(c.fontSize);});
+        assert.ok(Math.abs(ratio-(name==="mobile"?1.45:1.27))<0.02,"Unexpected summary line height: "+ratio);
+        console.log("LIVE SPACING PASS",JSON.stringify({name,ratio}));
         assert.ok(!/%|indlæst\./.test(text),"Legacy progress text still present");
         await page.locator(".storyList .storyRow h2").first().waitFor();
         await page.getByRole("button",{name:"Vis flere nyheder fra arkivet"}).waitFor();
