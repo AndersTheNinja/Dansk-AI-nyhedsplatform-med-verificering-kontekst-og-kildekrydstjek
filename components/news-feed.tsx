@@ -872,7 +872,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       </div>
 
       <div className="sectionTitle sectionTitleRow">
-        <span>{(archiveMode ? (archiveTotal ?? visible.length) : visible.length).toLocaleString("da-DK")} aktuelle nyheder <span className="sectionTitleNote">(baseret på dine søgninger)</span></span>
+        <span><span style={{ color: "#9a6258" }}>{(archiveMode ? (archiveTotal ?? visible.length) : visible.length).toLocaleString("da-DK")}</span> aktuelle nyheder <span className="sectionTitleNote">(baseret på dit valg)</span></span>
         <MobileMediaStats />
       </div>
 
