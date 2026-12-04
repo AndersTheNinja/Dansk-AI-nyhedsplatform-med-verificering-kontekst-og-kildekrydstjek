@@ -187,3 +187,6 @@ Dette dokument er den centrale, menneskeligt læsbare historik. GitHubs fulde co
 - Tests og resultater:
 - Deploy/live-status:
 - Udestående punkter og eventuelle afløste krav:
+
+## 2026-12-04 – #87 verificeret i produktion
+- CI 47232408894 og 47232408765 bestået, inklusive PostgreSQL, unit/typecheck og browserregression. Merged #87 som 517623b409849acdac320a8502d081df50369721. Railway cccf771e-5bba-4add-b0d0-fdf4508d0e35 SUCCESS. Live run 47232805351/job 144704008528: 10/10 loggede kontroller bestået på mobil og desktop; én opstartsanimation, nul arkivprogressbarer under første/næste arkivforespørgsel og færdigt feed, linjehøjde 1,45 mobil og 1,27 desktop, 19.941 rå fund. Nyhedsoverblik verificeret via automatiske klassifikationsfixtures; ikke særskilt verificeret mod alle historiske produktionsartikler. Ingen DB-sletning. #86 er kun testbranch og må ikke merges.
