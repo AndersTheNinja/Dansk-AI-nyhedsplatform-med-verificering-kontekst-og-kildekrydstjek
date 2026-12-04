@@ -41,10 +41,18 @@ type AuditRow={id:string|number;title:string;media:string;category?:string;publi
 export function auditPublisherVersions(rows: readonly AuditRow[]) {
   const buckets=new Map<string,PublisherVersion[]>();
   const hidden=new Set<string>();
+  const recurring=new Set<string>();
   for (const row of rows) {
     const time=Date.parse(row.published_at||"");
     if(!Number.isFinite(time))continue;
     const key=JSON.stringify([row.media,row.category||"Danmark",!!row.anders_only,!!row.person_match]);
+    const headline=normalize(row.title);
+    // Numbered rolling live coverage: retain newest representative per filter.
+    if(row.media==='Berlingske' && /(?:følg (?:med|udviklingen) her|få seneste nyt her)$/.test(headline)) {
+      const recurringKey=JSON.stringify([key,headline.replace(/følg udviklingen her$/, 'følg med her')]);
+      if(recurring.has(recurringKey)){hidden.add(String(row.id));continue;}
+      recurring.add(recurringKey);
+    }
     const prior=(buckets.get(key)||[]).filter(v=>Math.abs(v.time-time)<=PUBLISHER_VERSION_WINDOW_MS);
     const candidate=publisherVersion(row.title,time,row.teaser||"");
     if(prior.some(v=>isPublisherVersion(candidate,v))) hidden.add(String(row.id));
