@@ -878,7 +878,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
 
       {categoriesSelected.includes(andersTopic) && andersStatus === "loading" && <p role="status">Henter Anders W.-arkivet…</p>}
       {categoriesSelected.includes(andersTopic) && andersStatus === "error" && <p role="status">Arkivet kunne ikke hentes. Prøver automatisk igen.</p>}
-      {archiveMode && (
+      {archiveMode && (archivePage?.error || !archivePage?.asOf || archivePage?.classificationPending || archiveTotal === 0) && (
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
           <div className="archiveStatus" role="status" aria-live="polite"
             style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, color: "#66757b" }}>
