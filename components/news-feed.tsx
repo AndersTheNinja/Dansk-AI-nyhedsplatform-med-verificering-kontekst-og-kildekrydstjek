@@ -872,7 +872,7 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
       </div>
 
       <div className="sectionTitle sectionTitleRow">
-        <span>Seneste nyheder <span className="sectionTitleNote">(baseret på dine valg)</span></span>
+        <span>{(archiveMode ? (archiveTotal ?? visible.length) : visible.length).toLocaleString("da-DK")} aktuelle nyheder <span className="sectionTitleNote">(baseret på dine søgninger)</span></span>
         <MobileMediaStats />
       </div>
 
@@ -882,7 +882,6 @@ export function NewsFeed({ initialStories, fullFeedReady = true, fullFeedError =
         <div className="filterFeedback" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, margin: "6px 0 12px", font: "12px Arial, sans-serif" }}>
           <div className="archiveStatus" role="status" aria-live="polite"
             style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 5, color: "#66757b" }}>
-            <span>{archiveTotal === null ? "Søger…" : `${archiveTotal.toLocaleString("da-DK")} fundet.`}</span>
             {archivePage?.error && <span>Arkivet kunne ikke hentes. Prøv igen.</span>}
             {!archivePage?.asOf && !archivePage?.error && <span>Viser tilgængelige nyheder.</span>}
             {archivePage?.classificationPending && <span>Arkivets nye kategorisering afventer aktivering.</span>}
