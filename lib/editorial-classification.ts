@@ -18,7 +18,7 @@ function pathname(url: string) {
 }
 export function isNonEditorial(title: string, summary = "", url = ""): boolean {
   const path = pathname(url);
-  return roundupTitle.test(title) || quizTitle.test(title) || quizUrl.test(path) || promotion.test(title) ||
+  return /(?:^|[:–—]\s*)her (?:er|får du) (?:mandagens|tirsdagens|onsdagens|torsdagens|fredagens|lørdagens|søndagens|dagens|ugens) nyhedsoverblik(?:ket)?[.!]?\s*$/iu.test(title) || /(?:^|[.!?:–—]\s*)test din viden(?:\s|$)|^kan du svare rigtigt på alle\?/iu.test(title) || roundupTitle.test(title) || quizTitle.test(title) || quizUrl.test(path) || promotion.test(title) ||
     (boundary("quiz|quizzen|konkurrence|konkurrencen|præmiekonkurrence").test(title) && promotion.test(summary)) ||
     sponsorTitle.test(title) || sponsorTitle.test(summary) || sponsorUrl.test(path);
 }
