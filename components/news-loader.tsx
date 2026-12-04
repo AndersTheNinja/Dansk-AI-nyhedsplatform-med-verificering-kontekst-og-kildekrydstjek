@@ -105,6 +105,9 @@ export function NewsLoader() {
               <span className="newsLoadingOrbit" />
               <span className="newsLoadingBrandLogo">ØL</span>
             </span>
+            <span className="newsLoadingProgressTrack">
+              <span className="newsLoadingProgressBar" />
+            </span>
           </span>
           <span className="newsLoadingText"><strong>Glæd dig</strong>, om lidt er vi klar med dine nyheder …</span>
         </div>

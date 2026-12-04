@@ -62,3 +62,8 @@ Brug eksplicit **bestået**, **fejlet**, **ikke kørt** eller **ikke relevant**.
 - T01/T13: #83 kontrollerede kun arkivstatus efter indlæsning. Ejer rapporterer stadig en progressbar. Koden havde en særskilt newsLoadingProgressTrack/Bar ved første indlæsning; fjern også disse. Unit-test kontrollerer fravær af markup/CSS; browserfixture blokerer første /api/news og kontrollerer både mobil og desktop før og efter frigivelse, med logo og status bevaret. CI/deploy/live afventes ved oprettelse.
 
 - #85/#86 resultat 3. dec.: unit 154/154, browser og build bestået; Railway 2af5c6d SUCCESS. Live run 47003033163/job 143900570236: kold start og færdigt feed bestået på desktop og mobil, 0 progressbarer i alle fire kontroller, 19.499 fundet efter indlæsning. Screenshot-artefakt 15671260488. #86 må ikke merges. Fremover test både kold start og indlæst tilstand ved ændringer af loader og arkivstatus; ingen konklusion ud fra færdigt feed alene.
+
+## 4. december – præciseret ejerkrav
+- Opstart må vise den oprindelige animation; arkivet må ikke vise progressbar, procent eller indlæst-tæller under eller efter forespørgsler. Regression kontrollerer opstart og færdigt feed separat; #86 udvidet med aktive arkivforespørgsler. CI/deploy afventes.
+
+- Brødtekst: kontrollér kun resuméets linjehøjde på mobil/desktop, ikke overskrifter eller metadata. Nyhedsoverblik: test positive roundup-titler og negative almindelige artikler via fælles klassifikation, repair og deduplikering. CI afventes.

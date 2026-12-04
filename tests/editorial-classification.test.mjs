@@ -14,3 +14,15 @@ for (const [title,summary,url,fallback,excluded,category] of fixtures) {
     assert.equal(repairNewsStories([story]).stories.length,excluded?0:1);
   });
 }
+
+// Roundups are presentation-level exclusions; stored articles are not deleted.
+for (const [title,excluded] of [["Nyhedsoverblik: Dagens vigtigste historier",true],["Dagens nyhedsoverblik",true],["Morgenoverblik: Tre historier",true],["Dagens vigtigste nyheder",true],["Ny app giver læserne et nyhedsoverblik",false],["Nyhedsoverblik bliver lanceret af dansk startup",false],["Regeringen præsenterer nyt udspil",false]]) {
+  test("roundup format: "+title,()=>{
+    const url="https://example.com/artikel";
+    const story={id:url,title,summary:"",category:"Danmark",sources:[{url,label:"fixture"}],verification:"unverified",sourceLabel:"fixture"};
+    assert.equal(isNonEditorial(title,"",url),excluded);
+    assert.equal(Boolean(classifyEditorialStory(story)),!excluded);
+    assert.equal(deduplicateNewsStories([story]).length,excluded?0:1);
+    assert.equal(repairNewsStories([story]).stories.length,excluded?0:1);
+  });
+}
